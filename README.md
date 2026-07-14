@@ -181,4 +181,4 @@ Figures are written to `figures/`.
 
 **A. S. Amari Rabah**
 
-Developed as part of the coursework for *Advanced Microelectronics Technology* — Master's Degree in Physics: Radiation, Nanotechnology, Particles and Astrophysics, University of Granada, Spain.
+Developed as part of the coursework for *Characterization, Simulation and Modeling of Electronic Nanodevices* — Master's Degree in Physics: Radiation, Nanotechnology, Particles and Astrophysics, University of Granada, Spain.
