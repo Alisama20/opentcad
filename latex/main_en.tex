@@ -1,0 +1,454 @@
+\documentclass[11pt,a4paper,twoside,pdf]{article}
+
+% Encoding and typography
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\usepackage{braket}
+
+% Mathematics
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{bm}
+\usepackage[mathscr]{euscript}
+
+% Figures
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+
+% Tables and utilities
+\usepackage{multirow}
+\usepackage{rotating}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{xspace}
+\usepackage{siunitx}
+
+% Additional symbols
+\usepackage{eurosym}
+\usepackage{bbding}
+\usepackage{pifont}
+
+% Other packages
+\usepackage{soul}
+\usepackage{color}
+\usepackage{latexsym}
+\usepackage{xtab}
+
+% Hyperlinks
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=blue,citecolor=blue]{hyperref}
+
+% Equation numbering
+\numberwithin{equation}{section}
+
+% Margins
+\usepackage[top=2.88cm,bottom=2.97cm,left=2.95cm,right=2.95cm]{geometry}
+
+% Language
+\usepackage[english]{babel}
+
+% Headers
+\usepackage{fancyhdr}
+\setlength{\headheight}{13.6pt}
+
+% Custom commands
+\newcommand{\dis}{\displaystyle}
+\newcommand{\ION}{I_{\mathrm{ON}}}
+\newcommand{\IOFF}{I_{\mathrm{OFF}}}
+\newcommand{\VT}{V_{\mathrm{T}}}
+\newcommand{\ucm}{\mathrm{cm^{-3}}}
+
+\linespread{1.05}
+
+% Reduce vertical spacing around equations and floats
+\setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 2pt}
+\setlength{\belowdisplayshortskip}{4pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 4pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\raggedbottom
+
+% Cover page %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pagestyle{empty}
+
+\noindent
+\begin{tabular}{r}
+\includegraphics[width=8.8cm]{escudoUGRmonocromo.png} \\[-1.8ex]
+\hspace{31mm}\vspace{-8mm}
+\begin{tabular}{c}
+\hline\\[-1ex]\hskip-2mm
+{\bf International School}\vspace{1mm}\\
+{\bf of Postgraduate Studies}\hspace{18mm}
+\end{tabular}
+\end{tabular}
+
+\large
+\vspace{10mm}
+\hspace{25mm}
+\begin{tabular}{l}
+MASTER'S DEGREE IN PHYSICS: RADIATION, NANOTECHNOLOGY, \\
+PARTICLES AND ASTROPHYSICS
+\end{tabular}
+
+
+\vspace{5mm}
+\hspace{25mm}
+\begin{tabular}{l}
+CHARACTERISATION, SIMULATION AND MODELLING \\
+OF NANOELECTRONIC DEVICES
+\\[1.5ex]
+\LARGE\bf TCAD SIMULATION OF AN \\
+\LARGE\bf N-CHANNEL MOSFET TRANSISTOR
+\end{tabular}
+
+\vspace{4mm}
+\hspace{25mm}
+\begin{tabular}{l}
+\large\itshape Optimisation of the $\ION/\IOFF$ ratio
+\end{tabular}
+
+\vspace{5mm}
+
+\hspace{2mm}
+\begin{tabular}{l}
+By:
+\\
+{\bf Ali-Salem Amari }\\
+\end{tabular}
+
+\vspace{5mm}
+
+\begin{abstract}
+\normalsize
+
+An N-channel MOSFET on a P-substrate with channel length $L = \SI{180}{nm}$ and gate oxide thickness $t_{ox} = \SI{3.5}{nm}$ is designed and simulated using the Synopsys Sentaurus TCAD environment, numerically solving the drift--diffusion model (Poisson equation coupled to electron and hole continuity equations) on a mesh by the finite-element method. From the device structure and doping profile, the transfer characteristics $I_D$--$V_G$ (at $V_D = \SI{50}{mV}$ and $\SI{1}{V}$) and the output characteristics $I_D$--$V_D$ are obtained, and the device parameters are extracted: the threshold voltage $\VT$ by linear extrapolation at the peak transconductance, the subthreshold swing, the currents $\ION$ and $\IOFF$, the DIBL, the maximum electric field at the drain, and the electron distribution under the gate. The simulated threshold voltage ($\VT = \SI{0.051}{V}$) agrees with the analytical prediction ($\SI{0.055}{V}$) to within \SI{8}{\percent}. Finally, different device variants are studied by varying the gate metal work function, showing that this is the most effective option to maximise $\ION/\IOFF$, which increases from $\sim\!200$ in the baseline device to more than $10^{7}$ for a work function close to the mid-gap.
+
+\end{abstract}
+
+\vspace{1mm}
+
+% Table of contents %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+\tableofcontents
+
+% Main text %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pagestyle{fancy}
+\fancyhead[RO,LE]{\leftmark}
+\fancyhead[LO,RE]{\thepage}
+\fancyfoot{}
+
+\newpage
+
+
+\section{Introduction}
+
+The electrical behaviour of a semiconductor device is described by the coupled transport of charge carriers and the electrostatic field they generate. Except in simplified one-dimensional geometries, this problem has no closed analytical solution, so its quantitative study requires \emph{numerical modelling} or TCAD (\textit{Technology Computer-Aided Design}) simulation: the resolution of the system of differential equations describing the device physics on a discretised geometric domain \cite{gamizTCAD,selberherr1984}. Compared to analytical or \emph{compact} modelling, which represents the device through closed-form expressions with lumped parameters, numerical simulation can handle complex geometries and coupled physics (electrostatics, transport, high-field effects) and provides local quantities inaccessible to measurement, at the cost of greater computational effort.
+
+In this work the Synopsys Sentaurus TCAD simulator \cite{sentaurus} is used to build and characterise an N-channel MOSFET on a P-substrate. The equations solved by the simulator, the physical models employed, and the discretisation strategy are described below, followed by a presentation of the specific device under study.
+
+
+\subsection{The drift--diffusion model}
+\label{sec:dd}
+
+In device simulation there are two coupled components: the electric field produced by a net charge distribution (electrostatics) and the motion of carriers due to the field and diffusion (transport) \cite{gamizTCAD}. The electrostatics is governed by Poisson's equation, which relates the electric field $\bm{\mathscr{E}}$ (or the electrostatic potential $\psi$, with $\bm{\mathscr{E}} = -\nabla\psi$) to the charge density $\rho$:
+\begin{equation}
+    \nabla \cdot \bm{\mathscr{E}} \;=\; \frac{\rho}{K_S\,\varepsilon_0},
+    \qquad
+    \rho = q\left(p - n + N_D^{+} - N_A^{-}\right),
+    \label{eq:poisson}
+\end{equation}
+where $K_S\varepsilon_0$ is the semiconductor permittivity, $q$ the elementary charge, $n$ and $p$ the electron and hole densities, and $N_D^{+}$ and $N_A^{-}$ the ionised donor and acceptor concentrations. The transport of each carrier type is described by its continuity equation:
+\begin{equation}
+    \frac{\partial n}{\partial t} = \;\;\frac{1}{q}\,\nabla \cdot \mathbf{J}_n - r_n + g_n,
+    \qquad
+    \frac{\partial p}{\partial t} = -\frac{1}{q}\,\nabla \cdot \mathbf{J}_p - r_p + g_p,
+    \label{eq:continuidad}
+\end{equation}
+where $\mathbf{J}_n$ and $\mathbf{J}_p$ are the electron and hole current densities, and $r$ and $g$ are the recombination and generation rates. The system is closed by the \emph{drift--diffusion constitutive relations}, in which the current of each carrier has a drift component due to the field (proportional to the mobility $\mu$) and a diffusion component (proportional to the concentration gradient, with diffusion coefficient $D$):
+\begin{equation}
+    \mathbf{J}_n = q\,\mu_n\, n\, \bm{\mathscr{E}} + q\,D_n \nabla n,
+    \qquad
+    \mathbf{J}_p = q\,\mu_p\, p\, \bm{\mathscr{E}} - q\,D_p \nabla p.
+    \label{eq:corrientes}
+\end{equation}
+
+Equations \eqref{eq:poisson}--\eqref{eq:corrientes} constitute the drift--diffusion model, the most widely used in TCAD for its good balance between accuracy and cost \cite{gamizTCAD,selberherr1984}.\bigskip
+
+
+In steady state ($\partial/\partial t = 0$), which is the regime considered here, the time derivatives vanish. The model is valid for channel lengths $L \gtrsim \SI{0.1}{\micro m}$; with advanced mobility models it can be extended to a few tens of nanometres \cite{gamizTCAD}, making it fully appropriate for the device studied here ($L = \SI{180}{nm}$).
+
+
+\subsection{Physical models and boundary conditions}
+\label{sec:modelos}
+
+The system \eqref{eq:poisson}--\eqref{eq:corrientes} is closed with models for mobility, recombination, and carrier statistics. The following models have been used in this work:
+
+\begin{itemize}
+    \item \textbf{Mobility} dependent on doping (degradation by scattering from ionised impurities), on high-field saturation (carrier velocity saturates, $v \to v_{\rm sat}$, limiting the current), and on the normal component of the field at the Si/SiO$_2$ interface (surface mobility degradation in the channel).
+
+    \item \textbf{Shockley--Read--Hall (SRH) recombination} dependent on doping, with a carrier lifetime $\tau$ following the Scharfetter relation $\tau = \tau_{\min} + (\tau_{\max}-\tau_{\min})/[1+(N/N_{\rm ref})^{\gamma}]$.
+
+    \item \textbf{Band-gap narrowing} (Slotboom model \cite{slotboom1976}) via the effective intrinsic density, relevant in the heavily doped source and drain regions.
+
+    \item \textbf{Fermi--Dirac statistics}, more general than Maxwell--Boltzmann and necessary in the degenerate ($N^{+}$) regions \cite{gamizTCAD}.
+\end{itemize}
+
+The system of partial differential equations has infinitely many solutions, so boundary conditions must be imposed to select the physics of the specific device to be simulated. The source, drain, and substrate contacts are modelled as ideal ohmic contacts (charge neutrality and equilibrium at the contact, with the potential set by the applied voltage), while the gate contact is treated as a metal--insulator--semiconductor electrode characterised by its work function $\Phi_M$, which fixes the flat-band voltage.
+
+
+\subsection{Discretisation and self-consistent solution}
+\label{sec:numerico}
+
+To solve the system numerically, the domain is discretised on an element mesh over whose nodes the unknowns $(\psi, n, p)$ are evaluated. The differential equations are converted into a system of algebraic equations by the box (control-volume) method; the currents between neighbouring nodes are discretised with the Scharfetter--Gummel scheme \cite{scharfetter1969}, which interpolates the carrier concentration exponentially along each edge and guarantees stability when the drift term dominates over diffusion. \medskip
+
+
+The resulting algebraic system, non-linear and coupled, is solved \emph{self-consistently} by Newton's method: iterations continue until the potential and carrier densities are mutually consistent (the field determines the transport and the transported charge determines the field). The mesh is refined wherever quantities vary rapidly---the Si/SiO$_2$ interface, the metallurgical junctions, and the drain region---to resolve the inversion layer and field peaks accurately.
+
+
+\subsection{Device under study}
+\label{sec:variante}
+
+An N-channel MOSFET on a P-substrate is simulated.
+The substrate doping is set to $N_A = 5\times10^{16}\,F_A\;\ucm$ and the source/drain doping to $N_D = 5\times10^{18}\;\ucm$, together with a set of scaling factors $(F_A, F_D, F_G, F_\tau)$ and the values $t_{ox} = \SI{3.5}{nm}$ and $L = \SI{180}{nm}$. For this work the specific factors are:
+\begin{equation*}
+\begin{aligned}
+F_A &= 2.0 &&\Rightarrow\quad N_A = 5\times10^{16}\cdot 2.0 = 1.0\times10^{17}\;\ucm
+\;\text{(P substrate, Boron)},\\
+F_D &= 1.0 &&\Rightarrow\quad N_D = 5\times10^{18}\cdot 1.0 = 5.0\times10^{18}\;\ucm
+\;\text{(N}^+\text{ source/drain, Phosphorus)},\\
+F_G &= 1.5 &&\Rightarrow\quad \text{mesh refinement near Si/SiO}_2\text{ interface}
+\;(\times 1.5\text{ finer}),\\
+F_\tau &= 0.8 &&\Rightarrow\quad \text{SRH lifetime scaled}\;\times 0.8\;
+(\tau_{\max,e}\!: 10^{-5}\!\to\!8\times10^{-6}\,\mathrm{s}).
+\end{aligned}
+\end{equation*}
+The initial gate metal work function is taken as $\Phi_M = \SI{4.08}{eV}$. The design objective is to maximise the ratio $\ION/\IOFF$, which is addressed in Section~\ref{sec:optim} by varying $\Phi_M$. The device width is $W = \SI{1}{\micro m}$; since this is a two-dimensional simulation ($W \gg L$), currents are expressed in $\si{\micro A/\micro m}$ and the total current is obtained by multiplying by $W$.
+
+
+
+\section{Results}
+
+This section presents the simulation results for the baseline device, with the aim of characterising it and extracting the relevant parameters. The device structure, doping profile, and mesh are shown, followed by the transfer and output curves, and the extraction of parameters such as the threshold voltage, subthreshold swing, $\ION$ and $\IOFF$ currents, DIBL, maximum electric field at the drain, and electron distribution under the gate.
+
+
+
+\subsection{Device structure, doping, and mesh}
+\label{sec:estructura}
+
+The structure is generated with the Sentaurus Structure Editor tool. The device is a planar N-channel MOSFET: on a P-type silicon substrate of $\SI{0.58}{\micro m}\times\SI{0.5}{\micro m}$, the N$^+$ source and drain regions (lateral length $\SI{0.2}{\micro m}$, junction depth $X_j = \SI{70}{nm}$) are defined, along with the channel of length $L = \SI{180}{nm}$ and, above it, the gate oxide of $t_{ox} = \SI{3.5}{nm}$. Four contacts are defined: source (S) and drain (D) on the exposed silicon surface, gate (G) on the oxide, and substrate (B) at the bottom.
+The junction depth $X_j$ is a free design parameter; the value $\SI{70}{nm}\approx 0.39\,L$ was chosen as a realistic figure for this node, offering good channel control without excessive series resistance.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig01a_malla_completa.png}
+    \caption{Complete mesh of the N-channel MOSFET ($L = \SI{180}{nm}$, $t_{ox} = \SI{3.5}{nm}$),
+    extracted from the simulator mesh file. The $Y$ axis represents depth (the oxide, in yellow, is at the top). The refinement at the surface and channel compared to the coarse mesh in the substrate bulk is visible, along with local refinements at the source/drain junctions (red dashed lines) and in the drain region. The mesh has $9309$ vertices and $18272$ elements.}
+    \label{fig:malla}
+\end{figure}
+
+The mesh (Fig.~\ref{fig:malla}) combines a coarse global mesh in the bulk with strong local refinements at the Si/SiO$_2$ interface and channel (factor $F_G = 1.5$), at the drain junction---where the field is maximum---and through the oxide. This refinement is essential to resolve the inversion layer (a few nanometres thick) and the field peaks. Fig.~\ref{fig:malla_canal} shows the mesh detail at the channel and drain.
+
+The doping profile is box-type (constant profiles per region): P substrate and channel with $N_A = 1.0\times10^{17}\;\ucm$ (Boron) and N$^+$ source/drain with $N_D = 5.0\times10^{18}\;\ucm$ (Phosphorus). Fig.~\ref{fig:dopado} shows a vertical cut through the source, confirming the N$^+$/P junction at $\approx\SI{68}{nm}$ (close to the design value $X_j = \SI{70}{nm}$), and a lateral cut at the surface showing the N$^+$/P/N$^+$ structure.
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[c]{0.72\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/fig01b_malla_canal.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[c]{0.15\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/fig01c_malla_drenador.png}
+    \end{subfigure}
+    \caption{Mesh detail. \textbf{Left}: channel and Si/SiO$_2$ interface, with the vertical refinement (factor $F_G = 1.5$) needed to resolve the inversion layer.
+    \textbf{Right}: drain junction, refined to capture the electric field peak.}
+    \label{fig:malla_canal}
+\end{figure}
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{figs/fig02a_dopado_vertical.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{figs/fig02b_dopado_lateral.png}
+    \end{subfigure}
+    \caption{Doping profile. \textbf{Left}: vertical cut through the source ($x=\SI{0.10}{\micro m}$);
+    the net doping transitions from N$^+$ ($\sim 4.9\times10^{18}\;\ucm$) to P ($10^{17}\;\ucm$) at the junction at $\approx\SI{68}{nm}$. \textbf{Right}: lateral cut at the surface ($y=\SI{3}{nm}$, \emph{symlog} scale), showing the N$^+$/P/N$^+$ sequence of source, channel, and drain.}
+    \label{fig:dopado}
+\end{figure}
+
+
+\subsection{Transfer curve $I_D$--$V_G$}
+\label{sec:idvg}
+
+The transfer curve is obtained with Sentaurus Device by sweeping the gate voltage from $V_G = \SI{-0.5}{V}$ to $\SI{1.2}{V}$ (starting at a negative voltage allows several decades of the subthreshold region to be resolved). It is computed for two drain voltages: $V_D = \SI{50}{mV}$ (linear region) and $V_D = \SI{1}{V}$ (saturation).\medskip
+
+Fig.~\ref{fig:idvg_lin} shows the curve at $V_D = \SI{50}{mV}$ in linear and logarithmic scales. The logarithmic representation resolves the subthreshold region over $\sim 8$ current decades, enabling reliable extraction of the subthreshold swing. The curve at $V_D = \SI{1}{V}$ (Fig.~\ref{fig:idvg_log}) lies above the linear one: the higher drain voltage increases the current and, due to the DIBL effect, slightly shifts the curve toward lower gate voltages, increasing the leakage current. The operating currents $\ION = I_D(V_G=\SI{1.2}{V})$ and $\IOFF = I_D(V_G=0)$ are defined on this curve.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/fig03_idvg_VD50mV.png}
+    \caption{Transfer curve $I_D$--$V_G$ at $V_D = \SI{50}{mV}$. Left axis (blue): $I_D$ on a linear scale; right axis (green): $I_D$ on a logarithmic scale, revealing the subthreshold region. The red dashed line is the tangent to $I_D(V_G)$ at the peak transconductance, whose intersection with the axis gives $\VT = \SI{0.051}{V}$.}
+    \label{fig:idvg_lin}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/fig04_idvg_log_ION_IOFF.png}
+    \caption{Transfer curve $I_D$--$V_G$ on a logarithmic scale at $V_D = \SI{1}{V}$ (pink) and $V_D = \SI{50}{mV}$ (blue). The off-state current $\IOFF = I_D(V_G=0) = \SI{2.32}{\micro A/\micro m}$ and the on-state current $\ION = I_D(V_G=\SI{1.2}{V}) = \SI{458.8}{\micro A/\micro m}$ are indicated, giving a ratio $\ION/\IOFF \approx 198$ for the baseline device.}
+    \label{fig:idvg_log}
+\end{figure}
+
+
+\subsection{Output curve $I_D$--$V_D$}
+\label{sec:idvd}
+
+The output curve is obtained by sweeping $V_D$ from $0$ to $\SI{1.2}{V}$ for four gate voltage values, $V_G \in \{0.3,\,0.6,\,0.9,\,1.2\}\;\si{V}$ (Fig.~\ref{fig:idvd}). Each curve shows the transition from the linear (triode) region, where $I_D$ grows almost proportionally to $V_D$, to the saturation region, where the current stabilises as the channel is pinched off on the drain side. The increasing spacing between curves as $V_G$ increases reflects the non-linear dependence of the current on the overdrive voltage $V_G - \VT$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig05_idvd_familia.png}
+    \caption{Output curves $I_D$--$V_D$ of the baseline device for $V_G \in \{0.3, 0.6, 0.9, 1.2\}\;\si{V}$. The linear and saturation regions are clearly distinguishable. The small slope in saturation corresponds to channel-length modulation.}
+    \label{fig:idvd}
+\end{figure}
+
+
+\subsection{Parameter extraction}
+\label{sec:parametros}
+
+\paragraph{Threshold voltage.} The \emph{linear extrapolation at the peak transconductance} method is used: the maximum of $g_m = dI_D/dV_G$ is located on the $I_D$--$V_G$ curve at $V_D = \SI{50}{mV}$ and the tangent line is extrapolated to its intercept with the $X$ axis (Fig.~\ref{fig:idvg_lin}), giving $\VT = \SI{0.051}{V}$. By comparison, the constant-current method ($I_D = 0.1\,\si{\micro A}\cdot W/L$) gives $\VT \approx \SI{-0.008}{V}$ (the device conducts at $V_G=0$). The analytical value is obtained from
+\begin{equation}
+    \VT = V_{FB} + 2\phi_F + \frac{Q_{\rm dep}}{C_{ox}},
+    \qquad
+    V_{FB} = \Phi_M - \left(\chi + \tfrac{E_g}{2} + \phi_F\right),
+    \label{eq:VTanalitica}
+\end{equation}
+with $\phi_F = (k_BT/q)\ln(N_A/n_i) = \SI{0.417}{V}$, $V_{FB} = 4.08 - 5.027 = \SI{-0.947}{V}$,
+$C_{ox} = \varepsilon_{ox}/t_{ox} = \SI{9.87e-7}{F/cm^2}$, and
+$Q_{\rm dep}/C_{ox} = \SI{0.169}{V}$, yielding $\VT^{\rm anal} = \SI{0.055}{V}$. The agreement between the simulated and analytical values is excellent (\SI{0.051}{V} vs \SI{0.055}{V}, $<\SI{8}{\percent}$).\medskip
+
+The low value of $\VT$ is due to the initial work function $\Phi_M = \SI{4.08}{eV}$ being close to the silicon conduction band, which places the threshold voltage near zero and therefore produces a high leakage current $\IOFF$: this is precisely the point that is optimised in Section~\ref{sec:optim}.
+
+\paragraph{Subthreshold swing, currents, and DIBL.} The subthreshold swing is obtained as the inverse of the maximum slope of $\log_{10} I_D$ vs $V_G$ in the subthreshold region. The on- and off-state currents and their ratio are evaluated at $V_D = \SI{1}{V}$ with $V_{DD} = \SI{1.2}{V}$. DIBL is estimated as the shift of $V_G$ at constant subthreshold current between $V_D = \SI{1}{V}$ and $\SI{50}{mV}$. Table~\ref{tab:parametros} summarises all extracted parameters.\medskip
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+    \toprule
+    Parameter & Value & Condition \\
+    \midrule
+    $\VT$ (linear extrapolation, max $g_m$) & \SI{0.051}{V}   & $V_D = \SI{50}{mV}$ \\
+    $\VT$ (constant current)                & \SI{-0.008}{V}  & $V_D = \SI{50}{mV}$ \\
+    $\VT$ (analytical)                      & \SI{0.055}{V}   & eq.~\eqref{eq:VTanalitica} \\
+    Subthreshold swing $SS$                 & \SI{67.7}{mV/dec} & $V_D = \SI{50}{mV}$ \\
+    Subthreshold swing $SS$                 & \SI{72.6}{mV/dec} & $V_D = \SI{1}{V}$ \\
+    $\ION$                                  & \SI{458.8}{\micro A/\micro m} & $V_G=\SI{1.2}{V},\,V_D=\SI{1}{V}$ \\
+    $\IOFF$                                 & \SI{2.32}{\micro A/\micro m}  & $V_G=0,\,V_D=\SI{1}{V}$ \\
+    $\ION/\IOFF$                            & $197.7$         & $V_D = \SI{1}{V}$ \\
+    DIBL                                    & \SI{47.5}{mV/V} & --- \\
+    \bottomrule
+    \end{tabular}
+    \caption{Parameters extracted from the baseline device ($\Phi_M = \SI{4.08}{eV}$,
+    $N_A = 10^{17}\;\ucm$, $X_j = \SI{70}{nm}$, $t_{ox} = \SI{3.5}{nm}$, $L = \SI{180}{nm}$,
+    $W = \SI{1}{\micro m}$).}
+    \label{tab:parametros}
+\end{table}
+
+The subthreshold swing, $SS = \SI{67.7}{mV/dec}$, is very close to the ideal limit of $\SI{60}{mV/dec}$ at $\SI{300}{K}$. The slight excess reflects the body factor (the depletion capacitance) and is characteristic of a real device. The DIBL value, $\SI{47.5}{mV/V}$, is typical of a $\SI{180}{nm}$ node.
+
+
+\subsection{Electric field and electron distribution}
+\label{sec:campos}
+
+Local device quantities are extracted from the solution at specific points. The maximum electric field near the drain is obtained in the high-injection state ($V_G = V_D = \SI{1.2}{V}$) from the field components along the surface, $|\bm{\mathscr{E}}|^2 = \mathscr{E}_x^2 + \mathscr{E}_y^2$ (Fig.~\ref{fig:campo}). The field shows maxima at both junctions, but the strongest, $|\bm{\mathscr{E}}|_{\max}\approx\SI{0.34}{MV/cm}$, is localised at the channel--drain junction ($x\approx\SI{380}{nm}$), where the lateral field $\mathscr{E}_x$ dominates. This is the hot-carrier region, responsible for oxide injection degradation in real devices.
+
+Fig.~\ref{fig:electrones} shows the vertical electron distribution at the channel centre for three gate voltages. With $V_G < \VT$ the surface concentration is low ($\sim 10^{15}\;\ucm$, depletion regime, no channel), while for $V_G \approx \VT$ inversion begins ($\sim 10^{17}\;\ucm$), and for $V_G > \VT$ the inversion layer has formed, with a surface concentration of $\sim 10^{20}\;\ucm$ confined within the first nanometres below the interface.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig11_campo_drenador.png}
+    \caption{Electric field along the surface ($y=\SI{2}{nm}$) in the ON state ($V_G=V_D=\SI{1.2}{V}$). The lateral component $|\mathscr{E}_x|$, vertical component $|\mathscr{E}_y|$, and magnitude $|\bm{\mathscr{E}}|$ are shown. The maximum ($\approx\SI{0.34}{MV/cm}$) is located at the channel--drain junction ($x\approx\SI{380}{nm}$), where the lateral field dominates.}
+    \label{fig:campo}
+\end{figure}
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig12_distribucion_electrones.png}
+    \caption{Vertical electron distribution under the gate (cut at $x=\SI{0.29}{\micro m}$,
+    $V_D=\SI{50}{mV}$) for $V_G < \VT$ ($\SI{-0.1}{V}$), $V_G \approx \VT$ ($\SI{0.05}{V}$), and
+    $V_G > \VT$ ($\SI{1.0}{V}$). The inversion layer appears confined within the first nanometres and its surface density increases by several orders of magnitude upon crossing the threshold voltage.}
+    \label{fig:electrones}
+\end{figure}
+
+
+\section{Optimisation: maximum $\ION/\IOFF$}
+\label{sec:optim}
+
+For the baseline device with $\Phi_M = \SI{4.08}{eV}$, the threshold voltage is nearly zero and therefore the leakage current $\IOFF$ is high, limiting the $\ION/\IOFF$ ratio to $\sim\!200$ (Table~\ref{tab:parametros}). The most effective way to raise $\VT$ and reduce $\IOFF$ without significantly sacrificing $\ION$ is the gate work function: each increment of $\SI{0.1}{eV}$ in $\Phi_M$ raises $\VT$ by $\sim\SI{0.1}{V}$ and reduces $\IOFF$ approximately exponentially, while $\ION$ decreases only slightly due to the reduced overdrive at fixed $V_G$.
+
+Four device variants have been simulated by varying $\Phi_M$ while keeping the mesh and all other parameters identical (Fig.~\ref{fig:versiones} and Table~\ref{tab:versiones}). As $\Phi_M$ increases from $4.08$ to $\SI{4.70}{eV}$, the $I_D$--$V_G$ curves shift to higher voltages---with the same subthreshold swing ($SS = \SI{72.6}{mV/dec}$), confirming that the work function only translates the curve without altering its shape---and the leakage current at $V_G=0$ drops by several orders of magnitude.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig13_versiones_idvg.png}
+    \caption{$I_D$--$V_G$ curve (logarithmic scale, $V_D = \SI{1}{V}$) for four values of the gate work function. As $\Phi_M$ increases the curves shift to the right with the same subthreshold swing; at $V_G = 0$ (grey vertical line, $\IOFF$ condition) the leakage current drops from $\sim 10^{-6}$ to $\sim 10^{-14}\;\si{A/\micro m}$.}
+    \label{fig:versiones}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lccccc}
+    \toprule
+    Version & $\Phi_M$ (eV) & $\VT$ (V) & $\ION$ ($\si{\micro A/\micro m}$) &
+    $\IOFF$ ($\si{A/\micro m}$) & $\ION/\IOFF$ \\
+    \midrule
+    v1 (baseline) & $4.08$ & $0.051$ & $458.8$ & $2.3\times10^{-6}$  & $2.0\times10^{2}$ \\
+    v2            & $4.30$ & $0.271$ & $366.3$ & $3.1\times10^{-9}$  & $1.2\times10^{5}$ \\
+    v3            & $4.50$ & $0.471$ & $277.4$ & $5.9\times10^{-12}$ & $4.7\times10^{7}$ \\
+    v4            & $4.70$ & $0.671$ & $185.8$ & $1.5\times10^{-14}$ & $1.2\times10^{10}$ \\
+    \bottomrule
+    \end{tabular}
+    \caption{Device variants with varying gate work function $\Phi_M$ (all other parameters fixed). $\VT$ by linear extrapolation; $\ION$ and $\IOFF$ at $V_D = \SI{1}{V}$ ($V_{DD} = \SI{1.2}{V}$). The subthreshold swing is $SS = \SI{72.6}{mV/dec}$ in all four variants.}
+    \label{tab:versiones}
+\end{table}
+
+Fig.~\ref{fig:optim} summarises the optimisation: $\ION/\IOFF$ grows monotonically and approximately exponentially with $\Phi_M$ (a straight line on the semi-log scale), while $\VT$ increases linearly. Strictly speaking, the ratio is maximised at the highest work function (v4, $\ION/\IOFF \approx 10^{10}$). However, at high work functions $\ION$ degrades substantially (from $458.8$ to $\SI{185.8}{\micro A/\micro m}$, a \SI{-60}{\percent} decrease in v4) and $\IOFF$ falls below $\sim\si{pA/\micro m}$, a level at which, in a real device, leakage mechanisms not included in the drift--diffusion model would dominate (gate-oxide tunnel current through the $\SI{3.5}{nm}$ oxide, junction leakage, and GIDL), so the real ratio would saturate rather than grow without limit. Therefore, as a \emph{design trade-off}, an intermediate work function is recommended, $\Phi_M \approx \SI{4.5}{eV}$ (v3, $\VT \approx \SI{0.47}{V}\approx V_{DD}/2.5$), which provides $\ION/\IOFF \approx 4.7\times10^{7}$ ---an improvement of more than five orders of magnitude over the baseline device--- while retaining a high on-state current ($\ION \approx \SI{277}{\micro A/\micro m}$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig14_optimizacion_ION_IOFF.png}
+    \caption{Design optimisation. $\ION/\IOFF$ ratio (black, left logarithmic Y axis) and threshold voltage $\VT$ (blue, right linear Y axis) vs gate work function. The straight-line growth of $\ION/\IOFF$ on the semi-log scale reflects the exponential dependence of $\IOFF$ on $\VT$.}
+    \label{fig:optim}
+\end{figure}
+
+
+\section{Conclusion}
+\label{sec:conclusiones}
+
+An N-channel MOSFET with $L = \SI{180}{nm}$ and $t_{ox} = \SI{3.5}{nm}$ has been designed and simulated with Sentaurus TCAD using the drift--diffusion model on a mesh refined in the critical device regions. From the device structure and doping profile, the transfer and output characteristics have been obtained and the fundamental electrical parameters have been extracted.
+
+The simulated threshold voltage, $\VT = \SI{0.051}{V}$, agrees with the analytical prediction ($\SI{0.055}{V}$) to within $\SI{8}{\percent}$, validating both the device structure and the physical models used. The subthreshold swing, $\SI{67.7}{mV/dec}$, approaches the thermal ideal limit, and the DIBL ($\SI{47.5}{mV/V}$) is consistent with a $\SI{180}{nm}$ node. The electric field analysis locates the maximum ($\approx\SI{0.34}{MV/cm}$) at the drain junction, and the electron distribution under the gate illustrates the formation of the inversion layer as the threshold voltage is exceeded.
+
+Regarding the design objective---maximising $\ION/\IOFF$---it has been shown that the gate work function is the most effective design variable: raising it from $4.08$ to $\SI{4.70}{eV}$ increases the $\ION/\IOFF$ ratio from $\sim\!200$ to more than $10^{10}$, due to the exponential drop of $\IOFF$ with the threshold voltage. Taking into account the degradation of $\ION$ and the leakage mechanisms not captured by the drift--diffusion model at very low currents, a work function near mid-gap ($\Phi_M \approx \SI{4.5}{eV}$) is recommended as a trade-off, improving the $\ION/\IOFF$ ratio by more than five orders of magnitude over the baseline device while maintaining a high on-state current.
+
+
+\newpage
+
+\bibliographystyle{plain}
+\bibliography{bibliografia}
+
+\end{document}

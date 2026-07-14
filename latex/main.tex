@@ -1,0 +1,688 @@
+\documentclass[11pt,a4paper,twoside,pdf]{article}
+
+% Codificación y tipografía
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\usepackage{braket}
+
+% Matemáticas
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{bm}
+\usepackage[mathscr]{euscript}
+
+% Figuras
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+
+% Tablas y utilidades
+\usepackage{multirow}
+\usepackage{rotating}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{xspace}
+\usepackage{siunitx}
+
+% Símbolos adicionales
+\usepackage{eurosym}
+\usepackage{bbding}
+\usepackage{pifont}
+
+% Otros
+\usepackage{soul}
+\usepackage{color}
+\usepackage{latexsym}
+\usepackage{xtab}
+
+% Hipervínculos
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=blue,citecolor=blue]{hyperref}
+
+% Numeración de ecuaciones
+\numberwithin{equation}{section}
+
+% Márgenes
+\usepackage[top=2.88cm,bottom=2.97cm,left=2.95cm,right=2.95cm]{geometry}
+
+% Idioma
+\usepackage[spanish,es-nodecimaldot,es-tabla,es-lcroman,es-nosectiondot,es-noindentfirst]{babel}
+
+% Cabeceras
+\usepackage{fancyhdr}
+\setlength{\headheight}{13.6pt}
+
+% Comandos propios
+\newcommand{\dis}{\displaystyle}
+\newcommand{\ION}{I_{\mathrm{ON}}}
+\newcommand{\IOFF}{I_{\mathrm{OFF}}}
+\newcommand{\VT}{V_{\mathrm{T}}}
+\newcommand{\ucm}{\mathrm{cm^{-3}}}
+
+\linespread{1.05}
+
+% ── Reducir espacios en blanco alrededor de ecuaciones y flotantes ──
+\setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayshortskip}{2pt plus 2pt}
+\setlength{\belowdisplayshortskip}{4pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 4pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\raggedbottom
+
+% Portada %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pagestyle{empty}
+
+\noindent
+\begin{tabular}{r}
+\includegraphics[width=8.8cm]{escudoUGRmonocromo.png} \\[-1.8ex]
+\hspace{31mm}\vspace{-8mm}
+\begin{tabular}{c}
+\hline\\[-1ex]\hskip-2mm
+{\bf Escuela Internacional}\vspace{1mm}\\
+{\bf de Postgrado}\hspace{18mm}
+\end{tabular}
+\end{tabular}
+
+\large
+\vspace{10mm}
+\hspace{25mm}
+\begin{tabular}{l}
+MÁSTER EN FÍSICA: RADIACIONES, NANOTECNOLOGÍA, \\
+PARTÍCULAS Y ASTROFÍSICA
+\end{tabular}
+
+
+\vspace{5mm}
+\hspace{25mm}
+\begin{tabular}{l}
+CARACTERIZACIÓN, SIMULACIÓN Y MODELADO \\
+DE NANODISPOSITIVOS ELECTRÓNICOS
+\\[1.5ex]
+\LARGE\bf SIMULACIÓN TCAD DE UN \\
+\LARGE\bf TRANSISTOR MOSFET CANAL-N
+\end{tabular}
+
+\vspace{4mm}
+\hspace{25mm}
+\begin{tabular}{l}
+\large\itshape Optimización de la relación $\ION/\IOFF$
+\end{tabular}
+
+\vspace{5mm}
+
+\hspace{2mm}
+\begin{tabular}{l}
+Por:
+\\
+{\bf Ali-Salem Amari }\\
+\end{tabular}
+
+\vspace{5mm}
+
+\begin{abstract}
+\normalsize
+
+Se diseña y simula con el entorno Synopsys Sentaurus TCAD un transistor MOSFET de
+canal N sobre sustrato P de longitud de canal $L = \SI{180}{nm}$ y espesor de óxido de
+puerta $t_{ox} = \SI{3.5}{nm}$, resolviendo numéricamente el modelo de deriva--difusión
+(ecuación de Poisson acoplada a las ecuaciones de continuidad de electrones y huecos)
+sobre una malla mediante el método de elementos finitos. A partir de la estructura y el perfil de dopado
+se obtienen las características de transferencia $I_D$--$V_G$ (a $V_D = \SI{50}{mV}$ y
+$\SI{1}{V}$) y de salida $I_D$--$V_D$, y se extraen los parámetros del dispositivo: la
+tensión umbral $\VT$ por extrapolación lineal en el punto de máxima transconductancia,
+la pendiente subumbral, las corrientes $\ION$ e $\IOFF$, el DIBL, el campo eléctrico
+máximo en el drenador y la distribución de electrones bajo la puerta. La tensión umbral
+simulada ($\VT = \SI{0.051}{V}$) concuerda con la predicción analítica ($\SI{0.055}{V}$)
+con una desviación inferior al \SI{8}{\percent}. Finalmente, se estudian distintas versiones del dispositivo variando la
+función de trabajo de la puerta y se muestra que ésta es la opción más eficaz para
+maximizar $\ION/\IOFF$, que pasa de $\sim\!200$ en el dispositivo de partida a más de
+$10^{7}$ con una función de trabajo próxima al centro de la banda prohibida.
+
+\end{abstract}
+
+\vspace{1mm}
+
+% Indice %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+\tableofcontents
+
+% Texto %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pagestyle{fancy}
+\fancyhead[RO,LE]{\leftmark}
+\fancyhead[LO,RE]{\thepage}
+\fancyfoot{}
+
+\newpage
+
+
+\section{Introducción}
+
+El comportamiento eléctrico de un dispositivo semiconductor viene descrito por el
+transporte acoplado de portadores de carga y el campo electrostático que ellos mismos
+generan. Salvo en geometrías unidimensionales simplificadas, este problema no admite
+solución analítica cerrada, por lo que su estudio cuantitativo requiere \emph{modelado
+numérico} o simulación TCAD (\textit{Technology Computer-Aided Design}): la resolución del
+sistema de ecuaciones diferenciales que describe la física del dispositivo sobre un dominio
+geométrico discretizado \cite{gamizTCAD,selberherr1984}. Frente al modelado analítico o
+\emph{compacto}, que representa el dispositivo mediante expresiones de forma cerrada con
+parámetros agrupados, la simulación numérica permite tratar geometrías complejas y física
+acoplada (electrostática, transporte, efectos de campo alto) y proporciona magnitudes
+locales inaccesibles a la medida, a costa de un mayor coste computacional.
+
+En este trabajo se emplea el simulador Synopsys Sentaurus TCAD \cite{sentaurus} para
+construir y caracterizar un transistor MOSFET de canal N sobre sustrato P. A continuación
+se describen las ecuaciones que el simulador resuelve, los modelos físicos
+empleados y la estrategia de discretización, para finalmente presentar el dispositivo concreto
+objeto de estudio.
+
+
+\subsection{El modelo de deriva--difusión}
+\label{sec:dd}
+
+En la simulación de dispositivos hay dos componentes acopladas: el campo eléctrico
+producido por una distribución neta de carga (electrostática) y el movimiento de los
+portadores debido al campo y a la difusión (transporte) \cite{gamizTCAD}. La electrostática
+queda fijada por la ecuación de Poisson, que relaciona el campo eléctrico $\bm{\mathscr{E}}$
+(o el potencial electrostático $\psi$, con $\bm{\mathscr{E}} = -\nabla\psi$) con la densidad
+de carga $\rho$
+\begin{equation}
+    \nabla \cdot \bm{\mathscr{E}} \;=\; \frac{\rho}{K_S\,\varepsilon_0},
+    \qquad
+    \rho = q\left(p - n + N_D^{+} - N_A^{-}\right),
+    \label{eq:poisson}
+\end{equation}
+donde $K_S\varepsilon_0$ es la permitividad del semiconductor, $q$ la carga elemental,
+$n$ y $p$ las densidades de electrones y huecos, $N_D^{+}$ y $N_A^{-}$ las
+concentraciones de impurezas donadoras y aceptoras ionizadas. El transporte de cada tipo
+de portador se describe por su ecuación de continuidad
+\begin{equation}
+    \frac{\partial n}{\partial t} = \;\;\frac{1}{q}\,\nabla \cdot \mathbf{J}_n - r_n + g_n,
+    \qquad
+    \frac{\partial p}{\partial t} = -\frac{1}{q}\,\nabla \cdot \mathbf{J}_p - r_p + g_p,
+    \label{eq:continuidad}
+\end{equation}
+donde $\mathbf{J}_n$ y $\mathbf{J}_p$ son las densidades de corriente de electrones y huecos, $r$ y $g$ las tasas de recombinación y generación. El sistema se complementa con
+las \emph{relaciones constitutivas} de deriva--difusión, en las que la corriente de cada
+portador tiene una componente de arrastre debida al campo (proporcional a la movilidad $\mu$)
+y otra de difusión (proporcional al gradiente de concentración, con coeficiente de difusión
+$D$):
+\begin{equation}
+    \mathbf{J}_n = q\,\mu_n\, n\, \bm{\mathscr{E}} + q\,D_n \nabla n,
+    \qquad
+    \mathbf{J}_p = q\,\mu_p\, p\, \bm{\mathscr{E}} - q\,D_p \nabla p.
+    \label{eq:corrientes}
+\end{equation}
+
+Las ecuaciones \eqref{eq:poisson}--\eqref{eq:corrientes} constituyen el modelo de
+deriva--difusión, el más empleado en TCAD por su buen compromiso entre precisión y coste
+\cite{gamizTCAD,selberherr1984}.\bigskip
+
+
+En régimen estacionario ($\partial/\partial t = 0$), que
+es el considerado en este trabajo, las derivadas temporales se anulan. El modelo es válido
+para longitudes de canal $L \gtrsim \SI{0.1}{\micro m}$; con modelos avanzados de movilidad
+puede extenderse hasta unas pocas decenas de nanómetros \cite{gamizTCAD}, de modo que para
+el dispositivo aquí estudiado ($L = \SI{180}{nm}$) resulta completamente adecuado.
+
+
+
+
+
+
+
+
+\subsection{Modelos físicos y condiciones de contorno}
+\label{sec:modelos}
+
+El sistema \eqref{eq:poisson}--\eqref{eq:corrientes} se cierra con modelos para la movilidad,
+la recombinación y la estadística de portadores. En este trabajo se han utilizado los siguientes modelos:
+
+\begin{itemize}
+    \item \textbf{Movilidad} dependiente del dopado (degradación por dispersión con
+    impurezas ionizadas), de la saturación a campo alto (la velocidad de los portadores se
+    satura, $v \to v_{\rm sat}$, limitando la corriente) y de la componente normal del campo
+    en la interfaz Si/SiO$_2$ (degradación de la movilidad superficial en el canal).
+
+    \item \textbf{Recombinación} de Shockley--Read--Hall (SRH) dependiente del dopado, con
+    una vida media de portadores $\tau$ que sigue la relación de Scharfetter
+    $\tau = \tau_{\min} + (\tau_{\max}-\tau_{\min})/[1+(N/N_{\rm ref})^{\gamma}]$.
+
+    \item \textbf{Estrechamiento de la banda prohibida} (modelo de Slotboom
+    \cite{slotboom1976}) a través de la densidad intrínseca efectiva, relevante en las
+    regiones muy dopadas de fuente y drenador.
+
+    \item \textbf{Estadística de Fermi--Dirac}, más general que la de Maxwell--Boltzmann y
+    necesaria en las zonas degeneradas ($N^{+}$) \cite{gamizTCAD}.
+\end{itemize}
+
+El sistema de ecuaciones diferenciales en derivadas parciales tiene infinitas soluciones, por lo que es necesario imponer condiciones de contorno para seleccionar la física del dispositivo concreto que se desea simular: los contactos de fuente, drenador y
+sustrato se modelan como contactos óhmicos ideales (neutralidad de carga y equilibrio en
+el contacto, con el potencial fijado por la tensión aplicada), mientras que el contacto de
+puerta se trata como un electrodo metal--aislante--semiconductor caracterizado por su
+función de trabajo $\Phi_M$, que fija el potencial de banda plana.
+
+
+
+
+
+
+\subsection{Discretización y solución autoconsistente}
+\label{sec:numerico}
+
+Para resolver numéricamente el sistema, el dominio se discretiza en una malla de elementos
+sobre cuyos nodos se evalúan las incógnitas $(\psi, n, p)$. Las ecuaciones diferenciales
+se convierten en un sistema de ecuaciones algebraicas mediante el método de cajas (control
+de volumen); las corrientes entre nodos vecinos se discretizan con el esquema de
+Scharfetter--Gummel \cite{scharfetter1969}, que interpola exponencialmente la concentración
+de portadores a lo largo de cada arista y garantiza estabilidad cuando el término de
+arrastre domina sobre el de difusión. \medskip
+
+
+El sistema algebraico resultante, no lineal y acoplado,
+se resuelve de forma \emph{autoconsistente} por el método de Newton: se itera hasta que el
+potencial y las densidades de portadores son mutuamente consistentes (el campo determina el
+transporte y la carga transportada determina el campo). Además, el mallado se refina allá donde
+las magnitudes varían rápidamente —la interfaz Si/SiO$_2$, las uniones metalúrgicas y la
+región del drenador— para resolver con precisión la capa de inversión y los picos de campo.
+
+
+\subsection{Dispositivo de estudio}
+\label{sec:variante}
+
+Se simula un MOSFET de canal N sobre sustrato P.
+El dopado de sustrato se fija a $N_A = 5\times10^{16}\,F_A\;\ucm$ y el de
+fuente/drenador $N_D = 5\times10^{18}\;\ucm$, junto con un conjunto de factores
+($F_A, F_D, F_G, F_\tau$) y los valores $t_{ox} = \SI{3.5}{nm}$ y $L = \SI{180}{nm}$. Para este trabajo los factores específicos se han tomado como:
+\begin{equation*}
+\begin{aligned}
+F_A &= 2.0 &&\Rightarrow\quad N_A = 5\times10^{16}\cdot 2.0 = 1.0\times10^{17}\;\ucm
+\;\text{(sustrato P, Boro)},\\
+F_D &= 1.0 &&\Rightarrow\quad N_D = 5\times10^{18}\cdot 1.0 = 5.0\times10^{18}\;\ucm
+\;\text{(fuente/drenador N$^+$, Fósforo)},\\
+F_G &= 1.5 &&\Rightarrow\quad \text{refinado de la malla cerca de la interfaz Si/SiO}_2
+\;(\times 1.5\text{ más fina}),\\
+F_\tau &= 0.8 &&\Rightarrow\quad \text{vida media SRH escalada}\;\times 0.8\;
+(\tau_{\max,e}\!: 10^{-5}\!\to\!8\times10^{-6}\,\mathrm{s}).
+\end{aligned}
+\end{equation*}
+La función de trabajo del metal de puerta se toma como valor de partida
+$\Phi_M = \SI{4.08}{eV}$. El objetivo de diseño es maximizar la relación
+$\ION/\IOFF$, que se aborda en la Sección~\ref{sec:optim} variando $\Phi_M$. La anchura del
+dispositivo es $W = \SI{1}{\micro m}$; al tratarse de una simulación bidimensional ($W \gg L$),
+las corrientes se expresan en $\si{\micro A/\micro m}$ y la corriente total se obtiene
+multiplicando por $W$.
+
+
+
+\section{Resultados}
+
+En esta sección se presentan los resultados de la simulación del dispositivo de partida, con el objetivo de caracterizarlo y extraer los parámetros relevantes. Se muestra la estructura, el perfil de dopado y el mallado, las curvas de transferencia y salida, la extracción de parámetros como la tensión umbral, la pendiente subumbral, las corrientes $\ION$ e $\IOFF$ y el DIBL, así como el campo eléctrico máximo en el drenador y la distribución de electrones bajo la puerta.
+
+
+
+\subsection{Estructura, dopado y mallado}
+\label{sec:estructura}
+
+La estructura se genera con la herramienta Sentaurus Structure Editor. El dispositivo es un MOSFET planar de canal N: sobre un sustrato de silicio tipo P de $\SI{0.58}{\micro m}\times\SI{0.5}{\micro m}$ se definen las
+regiones N$^+$ de fuente y drenador (longitud lateral $\SI{0.2}{\micro m}$, profundidad de
+unión $X_j = \SI{70}{nm}$), el canal de longitud $L = \SI{180}{nm}$ y, sobre él, el óxido de
+puerta de $t_{ox} = \SI{3.5}{nm}$. Se definen cuatro contactos: fuente (S) y drenador (D)
+sobre la superficie de silicio expuesta, puerta (G) sobre el óxido y sustrato (B) en el fondo.
+La profundidad de unión $X_j$ es un parámetro libre del diseño, se ha tomado como
+$\SI{70}{nm}\approx 0.39\,L$, un valor realista para este nodo que ofrece buen control del
+canal sin una resistencia serie excesiva.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig01a_malla_completa.png}
+    \caption{Mallado completo del MOSFET canal-N ($L = \SI{180}{nm}$, $t_{ox} = \SI{3.5}{nm}$),
+    extraído del fichero de malla del simulador. El eje $Y$ representa la profundidad (el óxido, arriba en amarillo). Se aprecia el refinado en la superficie y el canal frente al mallado grueso del volumen del sustrato, así como los refinamientos locales en las
+    uniones de fuente/drenador (líneas rojas discontinuas) y en la región del drenador. La malla
+    consta de $9309$ vértices y $18272$ elementos.}
+    \label{fig:malla}
+\end{figure}
+
+El mallado (Fig.~\ref{fig:malla}) combina una malla global gruesa en el volumen con
+refinamientos locales fuertes en la interfaz Si/SiO$_2$ y el canal (factor $F_G = 1.5$), en
+la unión del drenador —donde el campo es máximo— y a través del óxido. Este refinado es
+esencial para resolver la capa de inversión (de pocos nanómetros de espesor) y los picos de
+campo. La Fig.~\ref{fig:malla_canal} muestra el detalle del mallado en el canal y en el
+drenador.
+
+El perfil de dopado es de tipo caja (perfiles constantes por región): sustrato y canal P con
+$N_A = 1.0\times10^{17}\;\ucm$ (Boro) y fuente/drenador N$^+$ con $N_D = 5.0\times10^{18}\;\ucm$
+(Fósforo). La Fig.~\ref{fig:dopado} muestra un corte vertical por la fuente, que confirma la
+unión  N$^+$/P a $\approx\SI{68}{nm}$ (próximo al valor de diseño
+$X_j = \SI{70}{nm}$), y un corte lateral en superficie con la estructura N$^+$/P/N$^+$.
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[c]{0.72\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/fig01b_malla_canal.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[c]{0.15\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figs/fig01c_malla_drenador.png}
+    \end{subfigure}
+    \caption{Detalle del mallado. \textbf{Izquierda}: canal e interfaz Si/SiO$_2$, con el
+    refinado vertical (factor $F_G = 1.5$) necesario para resolver la capa de inversión.
+    \textbf{Derecha}: unión del drenador, refinada para capturar el pico de campo eléctrico.}
+    \label{fig:malla_canal}
+\end{figure}
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{figs/fig02a_dopado_vertical.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.49\linewidth}
+        \includegraphics[width=\linewidth]{figs/fig02b_dopado_lateral.png}
+    \end{subfigure}
+    \caption{Perfil de dopado. \textbf{Izquierda}: corte vertical por la fuente ($x=\SI{0.10}{\micro m}$);
+    el dopado neto pasa de N$^+$ ($\sim 4.9\times10^{18}\;\ucm$) a P ($10^{17}\;\ucm$) en la unión
+    a $\approx\SI{68}{nm}$. \textbf{Derecha}: corte lateral en superficie ($y=\SI{3}{nm}$, escala
+    \emph{symlog}), que muestra la secuencia N$^+$/P/N$^+$ de fuente, canal y drenador.}
+    \label{fig:dopado}
+\end{figure}
+
+
+\subsection{Curva de transferencia $I_D$--$V_G$}
+\label{sec:idvg}
+
+La curva de transferencia se obtiene con Sentaurus Device barriendo la tensión de
+puerta de $V_G = \SI{-0.5}{V}$ a $\SI{1.2}{V}$ (el inicio en tensión negativa permite resolver
+varias décadas de la región subumbral). Se calcula para dos tensiones de drenador: $V_D = \SI{50}{mV}$
+(región lineal) y $V_D = \SI{1}{V}$ (saturación).\medskip
+
+En la Fig.~\ref{fig:idvg_lin} se muestra la curva a $V_D = \SI{50}{mV}$ en escala lineal y
+logarítmica. La representación logarítmica resuelve la región subumbral a lo largo de $\sim 8$
+décadas de corriente, lo que permite una extracción fiable de la pendiente subumbral. La curva
+a $V_D = \SI{1}{V}$ (Fig.~\ref{fig:idvg_log}) se sitúa por encima de la lineal: la mayor tensión
+de drenador incrementa la corriente y, por el efecto DIBL, desplaza ligeramente la curva hacia
+tensiones de puerta menores, aumentando la corriente de fugas. Sobre esta curva se definen las
+corrientes de operación $\ION = I_D(V_G=\SI{1.2}{V})$ e $\IOFF = I_D(V_G=0)$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/fig03_idvg_VD50mV.png}
+    \caption{Curva de transferencia $I_D$--$V_G$ a $V_D = \SI{50}{mV}$. Eje izquierdo
+    (azul): $I_D$ en escala lineal; eje derecho (verde): $I_D$ en escala logarítmica, que revela
+    la región subumbral. La recta roja discontinua es la tangente a $I_D(V_G)$ en el punto de
+    máxima transconductancia, cuya intersección con el eje proporciona $\VT = \SI{0.051}{V}$.}
+    \label{fig:idvg_lin}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/fig04_idvg_log_ION_IOFF.png}
+    \caption{Curva de transferencia $I_D$--$V_G$ en escala logarítmica a $V_D = \SI{1}{V}$
+    (rosa) y $V_D = \SI{50}{mV}$ (azul). Se señalan la corriente de apagado
+    $\IOFF = I_D(V_G=0) = \SI{2.32}{\micro A/\micro m}$ y la de encendido
+    $\ION = I_D(V_G=\SI{1.2}{V}) = \SI{458.8}{\micro A/\micro m}$, cuya relación es
+    $\ION/\IOFF \approx 198$ para el dispositivo de partida.}
+    \label{fig:idvg_log}
+\end{figure}
+
+
+
+
+
+
+\subsection{Curva de salida $I_D$--$V_D$}
+\label{sec:idvd}
+
+La curva de salida se obtiene barriendo $V_D$ de $0$ a $\SI{1.2}{V}$ para cuatro
+valores de la tensión de puerta, $V_G \in \{0.3,\,0.6,\,0.9,\,1.2\}\;\si{V}$
+(Fig.~\ref{fig:idvd}). Cada curva muestra la transición de la región lineal (triodo), donde
+$I_D$ crece casi proporcionalmente a $V_D$, a la región de saturación, donde la corriente se
+estabiliza al estrangularse el canal ($pinch-off$) en el lado del drenador. El espaciado creciente entre
+curvas al aumentar $V_G$ refleja la dependencia no lineal de la corriente con la tensión de
+sobreconducción $V_G - \VT$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig05_idvd_familia.png}
+    \caption{Curvas de salida $I_D$--$V_D$ del dispositivo de partida para
+    $V_G \in \{0.3, 0.6, 0.9, 1.2\}\;\si{V}$. Se distinguen las regiones lineal y de saturación. La pequeña pendiente en saturación corresponde a la modulación de la longitud de canal.}
+    \label{fig:idvd}
+\end{figure}
+
+
+
+
+\subsection{Extracción de parámetros}
+\label{sec:parametros}
+
+\paragraph{Tensión umbral.} Como método se emplea la \emph{extrapolación lineal en
+el punto de máxima transconductancia}: se localiza el máximo de $g_m = dI_D/dV_G$ sobre la curva
+$I_D$--$V_G$ a $V_D = \SI{50}{mV}$ y se extrapola la recta tangente hasta su corte con el eje de
+$X$ (Fig.~\ref{fig:idvg_lin}), obteniéndose $\VT = \SI{0.051}{V}$. Como contraste, el método de corriente constante ($I_D = 0.1\,\si{\micro A}\cdot W/L$) daría $\VT \approx \SI{-0.008}{V}$
+(el dispositivo conduce en $V_G=0$). El valor analítico se obtiene de
+\begin{equation}
+    \VT = V_{FB} + 2\phi_F + \frac{Q_{\rm dep}}{C_{ox}},
+    \qquad
+    V_{FB} = \Phi_M - \left(\chi + \tfrac{E_g}{2} + \phi_F\right),
+    \label{eq:VTanalitica}
+\end{equation}
+con $\phi_F = (k_BT/q)\ln(N_A/n_i) = \SI{0.417}{V}$, $V_{FB} = 4.08 - 5.027 = \SI{-0.947}{V}$,
+$C_{ox} = \varepsilon_{ox}/t_{ox} = \SI{9.87e-7}{F/cm^2}$ y
+$Q_{\rm dep}/C_{ox} = \SI{0.169}{V}$, lo que da $\VT^{\rm anal} = \SI{0.055}{V}$. La concordancia
+entre el valor simulado y el analítico es excelente (\SI{0.051}{V} frente a \SI{0.055}{V},
+$<\SI{8}{\percent}$).\medskip
+
+El valor tan bajo de $\VT$ se debe a que la función de trabajo de partida
+$\Phi_M = \SI{4.08}{eV}$ está próxima a la banda de conducción del silicio, lo que sitúa la
+tensión umbral casi en cero, por lo que se produce una corriente de fugas $\IOFF$ elevada:
+este es precisamente el punto que se optimiza en la Sección~\ref{sec:optim}.
+
+\paragraph{Pendiente subumbral, corrientes y DIBL.} La pendiente subumbral se obtiene como el
+inverso de la máxima pendiente de $\log_{10} I_D$ frente a $V_G$ en la región subumbral. Las
+corrientes de encendido y apagado y la relación entre ambas se evalúan a $V_D = \SI{1}{V}$ con
+$V_{DD} = \SI{1.2}{V}$. El DIBL se estima como el desplazamiento de $V_G$ a corriente subumbral
+constante entre $V_D = \SI{1}{V}$ y $\SI{50}{mV}$. La Tabla~\ref{tab:parametros} resume todos
+los parámetros extraídos.\medskip
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+    \toprule
+    Parámetro & Valor & Condición \\
+    \midrule
+    $\VT$ (extrapolación lineal, max $g_m$) & \SI{0.051}{V}   & $V_D = \SI{50}{mV}$ \\
+    $\VT$ (corriente constante)             & \SI{-0.008}{V}  & $V_D = \SI{50}{mV}$ \\
+    $\VT$ (analítica)                       & \SI{0.055}{V}   & ec.~\eqref{eq:VTanalitica} \\
+    Pendiente subumbral $SS$                & \SI{67.7}{mV/dec} & $V_D = \SI{50}{mV}$ \\
+    Pendiente subumbral $SS$                & \SI{72.6}{mV/dec} & $V_D = \SI{1}{V}$ \\
+    $\ION$                                  & \SI{458.8}{\micro A/\micro m} & $V_G=\SI{1.2}{V},\,V_D=\SI{1}{V}$ \\
+    $\IOFF$                                 & \SI{2.32}{\micro A/\micro m}  & $V_G=0,\,V_D=\SI{1}{V}$ \\
+    $\ION/\IOFF$                            & $197.7$         & $V_D = \SI{1}{V}$ \\
+    DIBL                                    & \SI{47.5}{mV/V} & --- \\
+    \bottomrule
+    \end{tabular}
+    \caption{Parámetros extraídos del dispositivo de partida ($\Phi_M = \SI{4.08}{eV}$,
+    $N_A = 10^{17}\;\ucm$, $X_j = \SI{70}{nm}$, $t_{ox} = \SI{3.5}{nm}$, $L = \SI{180}{nm}$,
+    $W = \SI{1}{\micro m}$).}
+    \label{tab:parametros}
+\end{table}
+
+La pendiente subumbral, $SS = \SI{67.7}{mV/dec}$, es muy próxima al límite ideal de
+$\SI{60}{mV/dec}$ a $\SI{300}{K}$. El ligero exceso refleja el factor de cuerpo (la capacidad
+de la zona de deplexión) y es característico de un dispositivo real. El valor de DIBL,
+$\SI{47.5}{mV/V}$, es típico de un nodo de $\SI{180}{nm}$.
+
+
+
+
+
+
+
+\subsection{Campo eléctrico y distribución de electrones}
+\label{sec:campos}
+
+A partir de la solución en puntos concretos se extraen magnitudes
+locales del dispositivo. El campo eléctrico máximo cerca del drenador se obtiene en estado de
+alta inyección ($V_G = V_D = \SI{1.2}{V}$) a partir de las componentes del campo a lo largo de
+la superficie, $|\bm{\mathscr{E}}|^2 = \mathscr{E}_x^2 + \mathscr{E}_y^2$
+(Fig.~\ref{fig:campo}). El campo presenta máximos en ambas uniones, pero el más intenso,
+$|\bm{\mathscr{E}}|_{\max}\approx\SI{0.34}{MV/cm}$, se localiza en la unión canal-drenador
+($x\approx\SI{380}{nm}$), donde el campo lateral $\mathscr{E}_x$ domina. Esta es la región de
+portadores calientes, responsable de la degradación por inyección en el óxido en dispositivos
+reales.
+
+La Fig.~\ref{fig:electrones} muestra la distribución vertical de electrones en el centro del
+canal para tres tensiones de puerta. Con $V_G < \VT$ la concentración superficial es baja
+($\sim 10^{15}\;\ucm$, régimen de deplexión, sin canal), mientras que para $V_G \approx \VT$ comienza la
+inversión ($\sim 10^{17}\;\ucm$), y finalmente para $V_G > \VT$ se ha formado la capa de inversión, con
+una concentración superficial de $\sim 10^{20}\;\ucm$ confinada en los primeros nanómetros bajo
+la interfaz. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig11_campo_drenador.png}
+    \caption{Campo eléctrico a lo largo de la superficie ($y=\SI{2}{nm}$) en estado ON
+    ($V_G=V_D=\SI{1.2}{V}$). Se muestran las componentes lateral $|\mathscr{E}_x|$ y vertical
+    $|\mathscr{E}_y|$ y el módulo $|\bm{\mathscr{E}}|$. El máximo
+    ($\approx\SI{0.34}{MV/cm}$) se sitúa en la unión canal-drenador ($x\approx\SI{380}{nm}$),
+    donde domina el campo lateral.}
+    \label{fig:campo}
+\end{figure}
+
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig12_distribucion_electrones.png}
+    \caption{Distribución vertical de electrones bajo la puerta (corte en $x=\SI{0.29}{\micro m}$,
+    $V_D=\SI{50}{mV}$) para $V_G < \VT$ ($\SI{-0.1}{V}$), $V_G \approx \VT$ ($\SI{0.05}{V}$) y
+    $V_G > \VT$ ($\SI{1.0}{V}$). La capa de inversión aparece confinada en los primeros nanómetros
+    y su densidad superficial crece varios órdenes de magnitud al superar la tensión umbral.}
+    \label{fig:electrones}
+\end{figure}
+
+
+
+
+
+
+
+
+\section{Optimización: máximo de $\ION/\IOFF$}
+\label{sec:optim}
+
+Para el dispositivo de partida con $\Phi_M = \SI{4.08}{eV}$ la tensión umbral es casi nula y, por tanto, la corriente de fugas $\IOFF$ es elevada, lo que limita la
+relación $\ION/\IOFF$ a $\sim\!200$ (Tabla~\ref{tab:parametros}). La forma más eficaz para
+elevar $\VT$ y reducir $\IOFF$ sin sacrificar apreciablemente $\ION$ es la función de
+trabajo de la puerta: cada incremento de $\SI{0.1}{eV}$ en $\Phi_M$ eleva $\VT$ en
+$\sim\SI{0.1}{V}$ y reduce $\IOFF$ de forma aproximadamente exponencial, mientras que $\ION$
+sólo disminuye ligeramente por la menor sobreconducción a $V_G$ fijo.
+
+Se han simulado cuatro versiones del dispositivo variando $\Phi_M$ y manteniendo idénticas la
+malla y el resto de parámetros (Fig.~\ref{fig:versiones} y Tabla~\ref{tab:versiones}). Al
+aumentar $\Phi_M$ de $4.08$ a $\SI{4.70}{eV}$, las curvas $I_D$--$V_G$ se desplazan
+hacia tensiones mayores —con la misma pendiente subumbral ($SS = \SI{72.6}{mV/dec}$), lo que
+confirma que la función de trabajo sólo traslada la curva sin alterar su forma— y la corriente
+de fugas en $V_G=0$ cae varios órdenes de magnitud.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig13_versiones_idvg.png}
+    \caption{Curva $I_D$--$V_G$ (escala logarítmica, $V_D = \SI{1}{V}$) para cuatro
+    valores de la función de trabajo de la puerta. Al aumentar $\Phi_M$ las curvas se desplazan
+    hacia la derecha con la misma pendiente subumbral; en $V_G = 0$ (recta vertical gris,
+    condición de $\IOFF$) la corriente de fugas cae desde $\sim 10^{-6}$ hasta
+    $\sim 10^{-14}\;\si{A/\micro m}$.}
+    \label{fig:versiones}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lccccc}
+    \toprule
+    Versión & $\Phi_M$ (eV) & $\VT$ (V) & $\ION$ ($\si{\micro A/\micro m}$) &
+    $\IOFF$ ($\si{A/\micro m}$) & $\ION/\IOFF$ \\
+    \midrule
+    v1 (base) & $4.08$ & $0.051$ & $458.8$ & $2.3\times10^{-6}$  & $2.0\times10^{2}$ \\
+    v2        & $4.30$ & $0.271$ & $366.3$ & $3.1\times10^{-9}$  & $1.2\times10^{5}$ \\
+    v3        & $4.50$ & $0.471$ & $277.4$ & $5.9\times10^{-12}$ & $4.7\times10^{7}$ \\
+    v4        & $4.70$ & $0.671$ & $185.8$ & $1.5\times10^{-14}$ & $1.2\times10^{10}$ \\
+    \bottomrule
+    \end{tabular}
+    \caption{Versiones del dispositivo variando la función de trabajo de puerta $\Phi_M$
+    (resto de parámetros fijos). $\VT$ por extrapolación lineal; $\ION$ e $\IOFF$ a
+    $V_D = \SI{1}{V}$ ($V_{DD} = \SI{1.2}{V}$). La pendiente subumbral es
+    $SS = \SI{72.6}{mV/dec}$ en las cuatro.}
+    \label{tab:versiones}
+\end{table}
+
+La Fig.~\ref{fig:optim} resume la optimización: $\ION/\IOFF$ crece de forma monótona y
+aproximadamente exponencial con $\Phi_M$ (recta en escala semilogarítmica), mientras $\VT$
+aumenta linealmente. En sentido estricto, la relación se maximiza en la versión de mayor función
+de trabajo (v4, $\ION/\IOFF \approx 10^{10}$). Sin embargo, a
+funciones de trabajo altas $\ION$ se degrada notablemente (de $458.8$ a $\SI{185.8}{\micro A/\micro m}$,
+un \SI{-60}{\percent} en v4) y la $\IOFF$ desciende por debajo de $\sim\si{pA/\micro m}$, valor en el que,
+en un dispositivo real, dominarían mecanismos de fuga no incluidos en el modelo de
+deriva--difusión (corriente túnel de puerta a través del óxido de $\SI{3.5}{nm}$, fuga de unión y
+GIDL), de modo que la relación real saturaría en lugar de crecer sin límite. Por ello, como
+\emph{compromiso de diseño} se recomienda una función de trabajo intermedia,
+$\Phi_M \approx \SI{4.5}{eV}$ (v3, $\VT \approx \SI{0.47}{V}\approx V_{DD}/2.5$), que proporciona
+$\ION/\IOFF \approx 4.7\times10^{7}$ —una mejora de más de cinco órdenes de magnitud respecto al
+dispositivo de partida— conservando una corriente de encendido elevada
+($\ION \approx \SI{277}{\micro A/\micro m}$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{figs/fig14_optimizacion_ION_IOFF.png}
+    \caption{Optimización del diseño. Relación $\ION/\IOFF$ (negro, eje Y izquierdo
+    logarítmico) y tensión umbral $\VT$ (azul, eje derecho Y lineal) frente a la función de trabajo
+    de puerta. El crecimiento rectilíneo de $\ION/\IOFF$ en escala semilogarítmica refleja la
+    dependencia exponencial de $\IOFF$ con $\VT$.}
+    \label{fig:optim}
+\end{figure}
+
+
+\section{Conclusión}
+\label{sec:conclusiones}
+
+Se ha diseñado y simulado con Sentaurus TCAD un transistor MOSFET de canal N con
+$L = \SI{180}{nm}$ y $t_{ox} = \SI{3.5}{nm}$ a través del modelo de
+deriva--difusión sobre una malla refinada en las regiones críticas del dispositivo. A partir de
+la estructura y el perfil de dopado se han obtenido las características de transferencia y de
+salida y se han extraído los parámetros eléctricos fundamentales.
+
+La tensión umbral simulada, $\VT = \SI{0.051}{V}$, concuerda con la predicción analítica
+($\SI{0.055}{V}$) con una desviación inferior al $\SI{8}{\percent}$, lo que valida tanto la
+estructura como los modelos físicos empleados. La pendiente subumbral, $\SI{67.7}{mV/dec}$, se
+aproxima al límite térmico ideal, y el DIBL ($\SI{47.5}{mV/V}$) es coherente con un nodo de
+$\SI{180}{nm}$. El análisis del campo eléctrico localiza el máximo
+($\approx\SI{0.34}{MV/cm}$) en la unión del drenador, y la distribución de electrones bajo la
+puerta ilustra la formación de la capa de inversión al superar la tensión umbral.
+
+Respecto al objetivo de diseño —maximizar $\ION/\IOFF$— se ha mostrado que la función
+de trabajo de la puerta es la variable de diseño más eficaz: al elevarla desde $4.08$ hasta
+$\SI{4.70}{eV}$, la relación $\ION/\IOFF$ aumenta desde $\sim\!200$ hasta más de $10^{10}$,
+debido a la caída exponencial de $\IOFF$ con la tensión umbral. Teniendo en cuenta la degradación
+de $\ION$ y los mecanismos de fuga no contemplados por el modelo de deriva--difusión a corrientes
+muy bajas, se recomienda como compromiso una función de trabajo próxima al centro de la banda
+prohibida ($\Phi_M \approx \SI{4.5}{eV}$), que mejora la relación $\ION/\IOFF$ en más de cinco
+órdenes de magnitud respecto al dispositivo de partida manteniendo una corriente de encendido
+elevada.
+
+
+\newpage
+
+\bibliographystyle{plain}
+\bibliography{bibliografia}
+
+\end{document}
