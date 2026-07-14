@@ -1,0 +1,15 @@
+============================================================
+ PARAMETROS EXTRAIDOS - Dispositivo base (variante alisalemstd)
+ WF=4.08 eV, NA=1e17, Xj=70nm, tox=3.5nm, L=180nm, W=1um
+============================================================
+ VT (extrapolacion lineal, max gm, VD=50mV) = 0.0512 V
+ VT (corriente constante ID=0.1uA*W/L)      = -0.0077 V
+ Pendiente subumbral SS (VD=50mV)           = 67.71 mV/dec
+ Pendiente subumbral SS (VD=1V)             = 72.63 mV/dec
+ ION  (VG=VDD=1.2V, VD=1.0V)                = 458.8357 uA/um
+ IOFF (VG=0,        VD=1.0V)                = 2320.6744 nA/um
+ ION/IOFF                                   = 197.7
+ ION  (VD=50mV)                             = 87.2681 uA/um
+ IOFF (VD=50mV)                             = 682.7087 nA/um
+ DIBL (desplazamiento VT con VD)            = 47.5 mV/V
+============================================================

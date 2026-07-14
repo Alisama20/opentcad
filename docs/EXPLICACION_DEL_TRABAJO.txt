@@ -1,0 +1,214 @@
+=====================================================================================
+ SIMULACION TCAD DE UN MOSFET CANAL-N — MEMORIA DE TRABAJO (guion para redaccion)
+ Master en Fisica (UGR) — Caracterizacion, simulacion y modelado de nanodispositivos
+ Estudiante: alisalemstd@correo.ugr.es
+ Variante:   Fa=2.0  Fd=1.0  Fg=1.5  Ftau=0.8 | tox=3.5 nm | L=180 nm
+ Objetivo de diseno: MAXIMIZAR ION/IOFF
+ Simulador:  Synopsys Sentaurus TCAD X-2025.09  (sde, sdevice, tdx)
+=====================================================================================
+
+Este fichero explica QUE se ha hecho, COMO y POR QUE, y donde esta cada dato y figura,
+para que sirva de guion al redactar la memoria final. Todos los ficheros de simulacion
+estan en  proyecto_swb/  (reproducibles con REPRODUCIR.sh). Datos en  datos/ , figuras
+en  figuras/ , capturas de mallado en  figuras/fig01*.
+
+
+0. INTERPRETACION DE LOS PARAMETROS DE LA VARIANTE
+-------------------------------------------------------------------------------------
+El enunciado fija Na=5e16*Fa y Nsd=5e18, y asigna por estudiante los factores Fa, Fd,
+Fg, Ftau. El profesor aclara que se usen "solo los que se necesiten". Se han aplicado
+los cuatro, con la siguiente interpretacion fisica (justificada):
+
+  Fa  = 2.0  ->  Na  (sustrato P, Boro)            = 5e16 * 2.0 = 1.0e17 cm^-3
+  Fd  = 1.0  ->  Nsd (fuente/drenador N+, Fosforo) = 5e18 * 1.0 = 5.0e18 cm^-3
+  Fg  = 1.5  ->  refinado de malla cerca de la interfaz Si/SiO2 (espaciado / 1.5)
+                 (el enunciado lista "malla cerca de la interfaz Si/SiO2" como
+                  parametro de diseno; un mallado mas fino mejora la resolucion de
+                  la capa de inversion y del campo en el canal)
+  Ftau= 0.8  ->  vida media SRH de portadores escalada x0.8 (fichero mos_models.par):
+                 taumax_e: 1.0e-5 -> 8.0e-6 s ; taumax_h: 3.0e-6 -> 2.4e-6 s
+                 (afecta a la generacion/recombinacion y por tanto a las fugas)
+
+La funcion de trabajo del metal de puerta se toma como dato de partida WF=4.08 eV, y
+se VARIA en las versiones del dispositivo (el enunciado lo permite explicitamente) por
+ser el parametro mas efectivo para el objetivo ION/IOFF (ver seccion 8).
+
+Profundidad de las uniones S/D:  Xj = 70 nm (parametro libre del disenador). Se elige
+~0.39*L, un valor realista para un nodo de 180 nm que da buen control del canal sin
+resistencia serie excesiva. La union simulada se verifica a ~68 nm (fig02a).
+
+
+1. ESTRUCTURA GEOMETRICA Y MALLADO  (entregables 1 y "malla")
+-------------------------------------------------------------------------------------
+Script:  proyecto_swb/sde_dvs.cmd   (Sentaurus Structure Editor, unidades en um)
+MOSFET canal-N sobre sustrato P, simulacion 2D (W=1 um). Geometria (x = direccion del
+canal, y = profundidad):
+  - Sustrato de silicio:           0.58 um (ancho) x 0.50 um (profundo)
+  - Fuente N+ y Drenador N+:        Lsd=0.20 um lateral, Xj=0.07 um de profundidad
+  - Canal:                          Lg=0.18 um (= L de la variante)
+  - Oxido de puerta SiO2:           tox=3.5 nm sobre el canal
+  - Contactos: Source, Drain (superficie del Si expuesta), Gate (sobre el oxido),
+               Bulk (fondo del sustrato)
+Mallado (refinamientos): malla global gruesa en el volumen + refinado fuerte en la
+interfaz Si/SiO2 y el canal (factor Fg=1.5), refinado en la union del drenador (campo
+maximo) y varios puntos a traves del oxido. Resultado: 9309 vertices, 18272 elementos.
+
+  Figuras:  figuras/fig01a_malla_completa.png    (vista completa)
+            figuras/fig01b_malla_canal.png       (detalle canal/interfaz Si/SiO2)
+            figuras/fig01c_malla_drenador.png    (detalle union drenador)
+  (Generadas con tdx -dd (TDR->DF-ISE) + scripts/make_mesh_figures.py)
+
+
+2. PERFIL DE DOPADO  (entregable 2)
+-------------------------------------------------------------------------------------
+Dopado tipo caja (perfiles constantes, como en las plantillas del curso):
+  - Sustrato/canal P (Boro):        Na = 1.0e17 cm^-3
+  - Fuente/Drenador N+ (Fosforo):   Nsd = 5.0e18 cm^-3 (neto ~4.9e18)
+  Figuras:  figuras/fig02a_dopado_vertical.png  (corte vertical por la fuente:
+              N+ -> union a ~68 nm -> P sustrato; confirma Xj de diseno)
+            figuras/fig02b_dopado_lateral.png   (corte lateral en superficie: N+/P/N+)
+  Datos:    datos/cut_dop_vert_source.csv , datos/cut_dop_lat_surface.csv
+
+
+3. CARACTERISTICA DE TRANSFERENCIA ID-VG  (entregables 3 y 4)
+-------------------------------------------------------------------------------------
+Script: proyecto_swb/sdevice_idvg_des.cmd. Barrido VG de -0.5 a 1.2 V (el inicio en
+-0.5 V permite ver varias decadas de region subumbral). Modelos fisicos: movilidad
+(DopingDep, HighFieldSaturation, Enormal), densidad intrinseca efectiva (OldSlotboom),
+recombinacion SRH(DopingDep) con Ftau=0.8.
+  - VD = 50 mV  (region lineal):   figuras/fig03_idvg_VD50mV.png ; datos/idvg_VD50mV.txt
+  - VD = 1.0 V  (saturacion):      figuras/fig04_idvg_log_ION_IOFF.png ; datos/idvg_VD1V.txt
+
+
+4. CARACTERISTICA DE SALIDA ID-VD  (entregable 5)
+-------------------------------------------------------------------------------------
+Script: proyecto_swb/sdevice_idvd_des.cmd. Barrido VD de 0 a 1.2 V para VG = 0.3, 0.6,
+0.9 y 1.2 V. Se observan las regiones lineal (triodo) y de saturacion.
+  Figura:  figuras/fig05_idvd_familia.png
+  Datos:   datos/idvd_VG03.txt , VG06 , VG09 , VG12
+
+
+5. TENSION UMBRAL VT  (entregables 6 y 13)
+-------------------------------------------------------------------------------------
+Metodo principal (definido por el estudiante): EXTRAPOLACION LINEAL en el punto de
+maxima transconductancia gm=dID/dVG (curva ID-VG a VD=50 mV). VT = interseccion con el
+eje VG de la recta tangente en gm,max. Contrastado con metodo de corriente constante
+(ID = 0.1 uA * W/L) y con el valor ANALITICO.
+
+  VT (extrapolacion lineal, max gm) = 0.051 V
+  VT (corriente constante)          = -0.008 V  (el dispositivo ya conduce en VG=0)
+  VT (analitica)                    = 0.055 V
+
+  Calculo analitico (script incluido en make_iv_figures / parametros_base.txt):
+     VT = VFB + 2*phiF + Qdep/Cox
+     phiF = (kT/q)ln(Na/ni) = 0.417 V ;  2phiF = 0.833 V
+     VFB  = WF - (chi + Eg/2 + phiF) = 4.08 - 5.027 = -0.947 V
+     Cox  = eox/tox = 9.87e-7 F/cm^2 ;  Qdep/Cox = 0.169 V
+     ->   VT_analitica = 0.055 V
+  Concordancia analitica vs simulada EXCELENTE (0.055 vs 0.051 V, <8% / 4 mV).
+  El valor tan bajo se debe a WF=4.08 eV (proxima a la banda de conduccion del Si),
+  lo que situa la VT casi en cero y produce IOFF elevada (motiva la optimizacion).
+
+
+6. PENDIENTE SUBUMBRAL SS  (entregable 7)
+-------------------------------------------------------------------------------------
+SS = [ d(log10 ID)/dVG ]^-1 minimo en la region subumbral.
+  SS (VD=50 mV) = 67.7 mV/dec
+  SS (VD=1.0 V) = 72.6 mV/dec
+Muy proxima al limite ideal de 60 mV/dec a 300 K; el ligero exceso refleja la
+capacidad de la zona de deplexion (factor de cuerpo) y es tipico de un dispositivo real.
+
+
+7. ION, IOFF, RELACION ION/IOFF  (entregables 8, 9, 10)  y DIBL
+-------------------------------------------------------------------------------------
+Definiciones (a VD=1.0 V, VDD de operacion = 1.2 V):
+  ION  = ID(VG=1.2 V) = 458.8 uA/um
+  IOFF = ID(VG=0   V) = 2320.7 nA/um = 2.32 uA/um
+  ION/IOFF = 197.7
+  (a VD=50 mV: ION=87.3 uA/um, IOFF=0.683 uA/um)
+  DIBL = 47.5 mV/V  (desplazamiento de VG a corriente subumbral fija entre VD=1 y 50mV)
+La IOFF es alta por la VT~0 del dispositivo base: este es justamente el punto que la
+optimizacion del objetivo de diseno debe corregir (seccion 8).
+  Datos: datos/parametros_base.txt
+
+
+8. OBJETIVO DE DISENO: MAXIMIZAR ION/IOFF  (entregables: 3 versiones + discusion 14)
+-------------------------------------------------------------------------------------
+Diagnostico: el dispositivo base (WF=4.08 eV) tiene VT~0 y por tanto IOFF muy alta, lo
+que limita ION/IOFF (~200 a VD=1V). La palanca mas efectiva para subir VT y hundir IOFF
+sin sacrificar apenas ION es la FUNCION DE TRABAJO DE PUERTA (cada +0.1 eV de WF sube VT
+~0.1 V y reduce IOFF de forma ~exponencial, mientras ION solo baja ligeramente por menor
+sobreimpulso VG-VT).
+
+Se simulan >=3 versiones variando WF (misma malla y resto de parametros):
+  v1: WF=4.08 eV (base) | v2: WF=4.30 eV | v3: WF=4.50 eV | v4: WF=4.70 eV
+
+  Version      WF(eV)  VT(V)   SS(mV/dec)  ION(uA/um)  IOFF(nA/um)   ION/IOFF
+  ---------------------------------------------------------------------------
+  v1 (base)    4.08    0.051   72.6        458.84      2320.67       1.98e+02
+  v2           4.30    0.271   72.6        366.35         3.13       1.17e+05
+  v3           4.50    0.471   72.6        277.39         0.0059     4.74e+07
+  v4           4.70    0.671   72.6        185.78         0.0000152  1.22e+10
+
+  (IOFF en A/um: v1=2.3e-6  v2=3.1e-9  v3=5.9e-12  v4=1.5e-14)
+
+  Optimo bruto simulado: v4 (WF=4.70 eV) -> ION/IOFF = 1.2e10 (crece monotonamente
+  con WF porque IOFF cae exponencialmente con VT mientras ION baja despacio).
+  MATIZ: a WF altos ION cae mucho (459->186 uA/um, -60%) y la IOFF baja por debajo
+  de ~pA/um, donde en un dispositivo REAL dominarian fugas no incluidas en deriva-
+  difusion (tunel de puerta por tox=3.5nm, fuga de union/GIDL); el ratio real
+  saturaria. RECOMENDACION PRACTICA: WF~4.5 eV (v3, VT~0.47V ~ VDD/2.5) da el mejor
+  compromiso: ION/IOFF ~ 4.7e7 (x240000 sobre la base) conservando ION~277 uA/um.
+
+  Figuras: figuras/fig13_versiones_idvg.png      (ID-VG log para cada WF)
+           figuras/fig14_optimizacion_ION_IOFF.png (ION/IOFF y VT frente a WF)
+  Datos:   datos/tabla_versiones.txt , datos/versiones_resumen.csv
+
+Conclusion del objetivo: aumentar la funcion de trabajo de puerta hacia valores de
+"midgap" incrementa ION/IOFF en varios ordenes de magnitud respecto al dispositivo
+base, al reducir IOFF exponencialmente con una penalizacion pequena en ION. (Ver el
+valor optimo concreto en la tabla anterior.) Otras palancas exploradas analiticamente:
+mayor dopado de sustrato (sube VT y mejora el control de canal corto, a costa de
+movilidad) y menor Xj (mejor control electrostatico).
+
+
+9. CAMPO ELECTRICO MAXIMO CERCA DEL DRENADOR  (entregable 11)
+-------------------------------------------------------------------------------------
+Snapshot en estado ON de alto campo (VG=VD=1.2 V): proyecto_swb/sdevice_op_des.cmd
+(n1_op_hf). Se extrae el campo a lo largo de la superficie y se calcula |E|=sqrt(Ex^2+Ey^2).
+  E_max ≈ 0.34 MV/cm, localizado en la union canal/drenador (x≈380 nm), como es de
+  esperar (zona de portadores calientes). El campo lateral Ex domina cerca del drenador.
+  Figura: figuras/fig11_campo_drenador.png ; Datos: datos/efield_lateral_superficie.txt
+
+
+10. DISTRIBUCION DE ELECTRONES BAJO LA PUERTA  (entregable 12)
+-------------------------------------------------------------------------------------
+Cortes verticales de eDensity en el centro del canal (x=0.29 um, VD=50 mV) para tres
+polarizaciones (snapshots sdevice_op_des.cmd):
+  VG < VT (-0.1 V): superficie ~3e15 cm^-3 (deplexion, sin canal)
+  VG ≈ VT ( 0.05 V): superficie ~3e17 cm^-3 (inicio de inversion)
+  VG > VT ( 1.0 V): superficie ~1e20 cm^-3 (capa de inversion formada)
+La capa de inversion aparece confinada en los primeros nm bajo la interfaz y crece
+varios ordenes de magnitud al superar VT.
+  Figura: figuras/fig12_distribucion_electrones.png
+  Datos:  datos/cut_edens_sub.csv , cut_edens_vt.csv , cut_edens_on.csv
+
+
+11. RESUMEN DE FICHEROS A ENTREGAR
+-------------------------------------------------------------------------------------
+  ficheros_simulacion/MOSFET_alisalemstd.tgz : proyecto completo (scripts + parametros
+       + gtree.dat + REPRODUCIR.sh + README) -> es el "fichero del proyecto (tgz)".
+  figuras/  : todas las figuras PNG (generadas con Python) para la memoria.
+  datos/    : ficheros .txt/.csv con los datos numericos de cada grafica.
+  EXPLICACION_DEL_TRABAJO.txt : este documento.
+
+
+12. LIMITACIONES Y NOTAS METODOLOGICAS
+-------------------------------------------------------------------------------------
+  - Simulacion deriva-difusion clasica (sin correccion cuantica). Para tox=3.5 nm la
+    cuantizacion del canal desplazaria ligeramente VT y el pico de electrones hacia el
+    interior; el efecto es pequeno y no altera las conclusiones.
+  - Perfiles de dopado tipo caja (abruptos). Perfiles gaussianos darian uniones mas
+    suaves pero no cambian el analisis cualitativo.
+  - Corrientes en A/um (2D). Para anchura real W basta multiplicar por W.
+=====================================================================================
