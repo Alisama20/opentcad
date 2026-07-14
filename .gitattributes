@@ -1,7 +1,7 @@
 *.py linguist-detectable=true
-*.cmd linguist-detectable=false
-*.par linguist-detectable=false
-*.sh linguist-detectable=false
-*.tex linguist-detectable=false
-*.bib linguist-detectable=false
-*.dat linguist-detectable=false
+*.tex linguist-vendored=true
+*.bib linguist-vendored=true
+*.cmd linguist-vendored=true
+*.par linguist-vendored=true
+*.sh linguist-vendored=true
+*.dat linguist-vendored=true
