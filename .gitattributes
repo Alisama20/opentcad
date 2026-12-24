@@ -1,7 +1,5 @@
-*.py linguist-detectable=true
-*.tex linguist-vendored=true
-*.bib linguist-vendored=true
-*.cmd linguist-vendored=true
-*.par linguist-vendored=true
-*.sh linguist-vendored=true
-*.dat linguist-vendored=true
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+latex/** linguist-vendored
+*.ipynb linguist-documentation

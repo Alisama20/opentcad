@@ -1,31 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "MOSFET-TCAD-Sentaurus"
-abstract: >
-  2D TCAD drift-diffusion simulation of a 180 nm n-channel MOSFET on a p-type
-  Si substrate using Synopsys Sentaurus (SDE + SDevice + Inspect). Generates
-  complete I-V characterisation, extracts threshold voltage, subthreshold swing,
-  transconductance, ION/IOFF ratio and DIBL, and optimises the gate metal work
-  function to maximise ION/IOFF.
+type: software
+title: "opentcad: simulation of semiconductor devices in two dimensions"
 authors:
   - family-names: "Amari Rabah"
-    given-names: "Ali-Salem"
-    affiliation: "University of Granada"
-version: "1.0.0"
-date-released: "2026-07-14"
-url: "https://github.com/Alisama20/MOSFET-TCAD-Sentaurus"
-license: GPL-2.0
-keywords:
-  - TCAD
-  - MOSFET
-  - drift-diffusion
-  - Sentaurus
-  - semiconductor simulation
-  - nanoelectronics
-references:
-  - type: software
-    authors:
-      - name: "Synopsys Inc."
-    title: "Sentaurus TCAD"
-    version: "vX-2025.09"
-    url: "https://www.synopsys.com/silicon/tcad.html"
+    given-names: "A. S."
+    orcid: "https://orcid.org/0009-0008-2629-7371"
+version: 0.1.0
+date-released: 2026-12-24
+url: "https://github.com/Alisama20/opentcad"
+repository-code: "https://github.com/Alisama20/opentcad"
+license: MIT
