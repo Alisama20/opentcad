@@ -12,6 +12,7 @@ The devices move in time, and they work together in circuits.
 - `Curve.states` has the state of each device at the end. `Curve.last` is the first one.
 - New comparisons in time and with small waves: exact solutions of a diode, and DEVSIM.
 - New examples: a logic gate, and the noise margin of a memory cell.
+- The report is new: `latex/figures.py` makes all its figures and numbers with this package.
 
 ## [0.1.0] - 2026-12-24
 
