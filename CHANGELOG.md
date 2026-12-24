@@ -2,8 +2,14 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-24
 
+The noise of any device.
+
+- `noise` gives the thermal, the shot and the 1/f noise of the current of a contact. The 1/f noise comes from the traps of the insulators or from the mobility.
+- `Noise.step` is a map: how much the current changes when one electron stops at each point.
+- New comparisons for the noise: exact solutions and DEVSIM.
+- New example: the noise of a transistor of 180 nm, and where the usual formula is wrong.
 - The types of the package are now visible for the programs that check them.
 
 ## [0.2.0] - 2026-12-24
@@ -29,5 +35,6 @@ First version of the package.
 - Comparisons with exact solutions, with DEVSIM, with a commercial solver and with the measured mobility.
 - The transistor of the original report as an example, and another one with two gates.
 
+[0.3.0]: https://github.com/Alisama20/opentcad/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Alisama20/opentcad/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Alisama20/opentcad/releases/tag/v0.1.0

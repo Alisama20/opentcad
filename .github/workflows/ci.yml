@@ -52,6 +52,7 @@ jobs:
         script:
           - examples/logic_gate.py
           - examples/memory_cell.py
+          - examples/noise.py
           - examples/transistor.py
           - examples/two_gates.py
           - latex/figures.py

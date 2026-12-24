@@ -110,6 +110,16 @@ def _state(system: System, names: list[str], volts: Array, inside: Inside, past:
     )
 
 
+def again(state: State) -> tuple[System, Inside]:
+    """Return the equations of a device, and its solution as they use it."""
+    system = System(state.device)
+    densities = (
+        np.where(system.inside, np.maximum(one.ravel(), TINY), 1.0)
+        for one in (state.electrons, state.holes)
+    )
+    return system, Inside(np.nan_to_num(state.potential.ravel()), *densities)
+
+
 class _Record:
     """The voltages and the currents of each point."""
 
@@ -198,14 +208,7 @@ def small_signal(state: State, frequency: float) -> Admittance:
     """
     if not frequency > 0:
         raise ValueError("the frequency has to be positive")
-    system = System(state.device)
-    inside = Inside(
-        np.nan_to_num(state.potential.ravel()),
-        *(
-            np.where(system.inside, np.maximum(one.ravel(), TINY), 1.0)
-            for one in (state.electrons, state.holes)
-        ),
-    )
+    system, inside = again(state)
     every = np.ones(len(system.contacts), bool)
     linear = system.linear(inside, False, Past(rate=2j * np.pi * frequency), every)
     return Admittance(tuple(system.contacts), float(frequency), linear.conductance)

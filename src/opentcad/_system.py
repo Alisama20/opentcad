@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -161,6 +162,7 @@ class System:
         self.level = np.log(self.intrinsic)
         self.lifetimes = [silicon.lifetime(carrier, doping) for carrier in (0, 1)]
         self.depth = self._depth(nodes, conducts, permittivity, x, y)
+        self.surface = self._surface(conducts, permittivity)
 
         # Charge neutrality, for the contacts and for the first guess.
         net = np.where(self.inside, self.net / safe, 0)
@@ -196,6 +198,20 @@ class System:
                 aside = np.maximum(0, np.maximum(begin - x, x - end))
                 distance = np.minimum(distance, np.hypot(aside, self.device.y[row] - y))
         return np.asarray(distance * 1e-7)
+
+    def _surface(self, conducts: Mask, permittivity: Array) -> Array:
+        """Return the length of the border with an insulator that belongs to each node, in cm."""
+        rows, columns = self.device.shape
+        silicon = conducts.reshape(rows - 1, columns - 1)
+        insulator = ~silicon & (permittivity.reshape(silicon.shape) > 0)
+        wide, high = (np.diff(grid) * 5e-8 for grid in (self.device.x, self.device.y))
+        length = np.zeros((rows, columns))
+        flat = (silicon[1:] & insulator[:-1]) | (insulator[1:] & silicon[:-1])
+        upright = (silicon[:, 1:] & insulator[:, :-1]) | (insulator[:, 1:] & silicon[:, :-1])
+        for side in (slice(None, -1), slice(1, None)):  # half for each end
+            length[1:-1, side] += flat * wide
+            length[side, 1:-1] += upright * high[:, None]
+        return length.ravel()
 
     def _contacts(self) -> None:
         """Find the nodes of each contact."""
@@ -289,7 +305,36 @@ class System:
                 slope[4 * kind + corner] = 1
                 corners.append(Dual(values[self.nodes[corner]], slope))
         volts, amount = corners[:4], corners[4:]
-        level = [self.level[self.nodes[corner]] for corner in range(4)]
+        mobility = self._mobility(carrier, volts, amount, frozen, least)
+        value, slope = np.zeros((4, count)), np.zeros((4, 8, count))
+        for (i, j), (back, there) in zip(SIDES, self._jumps(carrier, volts, amount), strict=True):
+            moved = (there - back) * mobility
+            value[i] += moved.value
+            value[j] -= moved.value
+            slope[i] += moved.slope
+            slope[j] -= moved.slope
+        return value, slope
+
+    def _jumps(
+        self, carrier: int, volts: list[Dual], amount: list[Dual]
+    ) -> Iterator[tuple[Dual, Dual]]:
+        """Return the carriers that leave the first corner of each side, and the ones that arrive.
+
+        They are for a mobility of one. The formula is the one of Scharfetter and Gummel.
+        """
+        sign = 1 if carrier == 0 else -1
+        level = [self.level[nodes] for nodes in self.nodes]
+        sizes = ((self.wide, self.high),) * 2 + ((self.high, self.wide),) * 2
+        for (i, j), (long, wide) in zip(SIDES, sizes, strict=True):
+            step = (volts[j] - volts[i]) * (sign / self.thermal) + (level[j] - level[i])
+            size = self.thermal * wide / 2 / long
+            yield amount[i] * bernoulli(-step) * size, amount[j] * bernoulli(step) * size
+
+    def _mobility(
+        self, carrier: int, volts: list[Dual], amount: list[Dual], frozen: bool, least: float
+    ) -> Any:
+        """Return the mobility in each cell."""
+        level = [self.level[nodes] for nodes in self.nodes]
         sign = 1 if carrier == 0 else -1
 
         def gradient(value: list[Any]) -> tuple[Any, Any]:
@@ -310,7 +355,7 @@ class System:
         ]
         aside, down = gradient(fermi)
         across = (gradient(plain)[1] ** 2 + 1.0) ** 0.5
-        mobility = self.device.silicon.mobility(
+        return self.device.silicon.mobility(
             carrier,
             (aside**2 + down**2 + 1.0) ** 0.5,
             across,
@@ -318,22 +363,23 @@ class System:
             self.depth,
             self.device.silicon.temperature,
         )
-        value, slope = np.zeros((4, count)), np.zeros((4, 8, count))
-        sizes = (
-            (self.wide, self.high),
-            (self.wide, self.high),
-            (self.high, self.wide),
-            (self.high, self.wide),
+
+    def moves(self, carrier: int, inside: Inside) -> tuple[Array, Array, Array]:
+        """Return how many carriers cross each side of the cells in both directions.
+
+        They are the ones that leave the first corner and the ones that arrive to it, in each
+        second and cm of width. The last result is the mobility of the cells.
+        """
+        none = np.zeros((0, self.nodes.shape[1]))
+        density = inside.holes if carrier else inside.electrons
+        volts, amount = (
+            [Dual(values[nodes], none) for nodes in self.nodes]
+            for values in (inside.potential, density)
         )
-        for (i, j), (long, wide) in zip(SIDES, sizes, strict=True):
-            step = (volts[j] - volts[i]) * (sign / self.thermal) + (level[j] - level[i])
-            moved = amount[j] * bernoulli(step) - amount[i] * bernoulli(-step)
-            moved = moved * (self.thermal * wide / 2 / long) * mobility
-            value[i] += moved.value
-            value[j] -= moved.value
-            slope[i] += moved.slope
-            slope[j] -= moved.slope
-        return value, slope
+        mobility = np.asarray(self._mobility(carrier, volts, amount, True, Past().least))
+        pairs = [(back.value, there.value) for back, there in self._jumps(carrier, volts, amount)]
+        back, there = np.swapaxes(pairs, 0, 1) * mobility
+        return back, there, mobility
 
     def equations(
         self, inside: Inside, frozen: bool, past: Past
@@ -402,20 +448,8 @@ class System:
     def linear(self, inside: Inside, frozen: bool, past: Past, moves: Mask) -> Linear:
         """Solve the equations around a point. ``moves`` are the contacts that can change."""
         left, slopes, current = self.equations(inside, frozen, past)
-        if not np.isfinite(slopes).all():
-            raise FloatingPointError("the equations have no value at this point")
+        _, factors, scale, largest = self._factors(slopes, inside, past)
         count, side = len(self.free), len(self.contacts)
-        thermal = np.full(self.size, self.thermal)
-        floor = self.floor(past)
-        densities = [np.abs(one) + floor for one in (inside.electrons, inside.holes)]
-        scale = np.concatenate([thermal, *densities])[self.free]
-        data = _gather(self.target, slopes[self.kept], len(self.row)) * scale[self.column]
-        largest = np.zeros(count)
-        np.maximum.at(largest, self.row, np.abs(data))
-        matrix = sparse.csc_matrix((data / largest[self.row], self.row, self.start), (count, count))
-        factors = splu(
-            matrix, permc_spec="NATURAL", diag_pivot_thresh=0.01, options={"SymmetricMode": True}
-        )
         change = scale * factors.solve(-left[self.free] / largest)
         current = current + past.rate * self.charge(inside) + past.charge
         none = np.zeros((side, side), slopes.dtype)
@@ -438,6 +472,50 @@ class System:
         conductance = outer.reshape(side, side) + inner @ response
         conductance[:, ~moves] = 0
         return Linear(change, response, current + inner @ change, conductance)
+
+    def _factors(
+        self, slopes: NDArray[Any], inside: Inside, past: Past
+    ) -> tuple[Any, Any, Array, Array]:
+        """Return the matrix, its factors, and the scale of its columns and of its rows."""
+        if not np.isfinite(slopes).all():
+            raise FloatingPointError("the equations have no value at this point")
+        count = len(self.free)
+        thermal = np.full(self.size, self.thermal)
+        floor = self.floor(past)
+        densities = [np.abs(one) + floor for one in (inside.electrons, inside.holes)]
+        scale = np.concatenate([thermal, *densities])[self.free]
+        data = _gather(self.target, slopes[self.kept], len(self.row)) * scale[self.column]
+        largest = np.zeros(count)
+        np.maximum.at(largest, self.row, np.abs(data))
+        matrix = sparse.csc_matrix((data / largest[self.row], self.row, self.start), (count, count))
+        factors = splu(
+            matrix, permc_spec="NATURAL", diag_pivot_thresh=0.01, options={"SymmetricMode": True}
+        )
+        return matrix, factors, scale, largest
+
+    def pull(self, inside: Inside, contact: str) -> Array:
+        """Return how much one more unit in each equation changes the current of a contact.
+
+        The rows are the equations of the potential, the electrons and the holes. One transposed
+        system gives all the places at the same time.
+        """
+        _, slopes, _ = self.equations(inside, False, Past())
+        matrix, factors, scale, largest = self._factors(slopes, inside, Past())
+        count, place = len(self.free), list(self.contacts).index(contact)
+        here, target, kind = self.borders[1]
+        inner = _gather(
+            target,
+            slopes[here] * (AMPERES * np.array([0, 1, -1]))[kind],
+            len(self.contacts) * count,
+        ).reshape(-1, count)[place]
+        result = np.zeros((3, self.size))
+        goal = -inner * scale
+        found = factors.solve(goal, trans="T")
+        found += factors.solve(goal - matrix.T @ found, trans="T")
+        result.ravel()[self.free] = found / largest
+        # What arrives to the contact is already a current.
+        result[1:, self.contacts[contact]] = [[AMPERES], [-AMPERES]]
+        return result
 
     def boundary(self, volts: Array, inside: Inside) -> None:
         """Write the values at the contacts."""

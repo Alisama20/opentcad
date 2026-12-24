@@ -29,8 +29,11 @@ SILICON = tcad.Silicon(
 NAMES = ("gate", "source", "drain", "bulk")
 
 
-def build(device, gate_work):
-    """Make the device in DEVSIM. Return its name, and a function that changes a voltage."""
+def build(device, gate_work, circuit=False):
+    """Make the device in DEVSIM. Return its name, and a function that changes a voltage.
+
+    With ``circuit`` a voltage source of a circuit is at the drain. Its name is ``Vdrain``.
+    """
     import devsim as ds
     from devsim.python_packages import simple_physics as physics
     from devsim.python_packages.model_create import CreateNodeModel, CreateSolution
@@ -107,19 +110,25 @@ def build(device, gate_work):
         ds.set_node_values(device=name, region="bulk", name=f"life{letter}", values=values)
     for region in ("bulk", "oxide"):
         CreateSolution(name, region, "Potential")
+    if circuit:
+        ds.circuit_element(name="Vdrain", n1="drain_bias", n2=0, value=0.0, acreal=1.0)
     physics.CreateSiliconPotentialOnly(name, "bulk")
     physics.CreateOxidePotentialOnly(name, "oxide", "log_damp")
     for contact in NAMES:
-        ds.set_parameter(device=name, name=physics.GetContactBiasName(contact), value=0.0)
+        joined = circuit and contact == "drain"
+        if not joined:  # the circuit gives the voltage
+            ds.set_parameter(device=name, name=physics.GetContactBiasName(contact), value=0.0)
         if contact == "gate":
             physics.CreateOxideContact(name, "oxide", contact)
         else:
-            physics.CreateSiliconPotentialOnlyContact(name, "bulk", contact)
+            physics.CreateSiliconPotentialOnlyContact(name, "bulk", contact, is_circuit=joined)
     physics.CreateSiliconOxideInterface(name, "surface")
 
     def solve(**how):
         how = {"type": "dc", **how}
-        ds.solve(absolute_error=1e10, relative_error=1e-8, maximum_iterations=100, **how)
+        # The current of a circuit without voltage is only rounding.
+        error = 1e-6 if circuit else 1e-8
+        ds.solve(absolute_error=1e10, relative_error=error, maximum_iterations=100, **how)
 
     offset = gate_work - SILICON.middle
     ds.set_parameter(device=name, name=physics.GetContactBiasName("gate"), value=-offset)
@@ -137,7 +146,8 @@ def build(device, gate_work):
         for carrier in ("Electrons", "Holes"):
             CreateNodeModel(name, "bulk", f"{model}:{carrier}", f"diff({text}, {carrier})")
     for contact in NAMES[1:]:
-        physics.CreateSiliconDriftDiffusionAtContact(name, "bulk", contact)
+        joined = circuit and contact == "drain"
+        physics.CreateSiliconDriftDiffusionAtContact(name, "bulk", contact, is_circuit=joined)
     solve()
 
     now = {"gate": 0.0, "drain": 0.0}
@@ -146,8 +156,11 @@ def build(device, gate_work):
         shift = offset if contact == "gate" else 0.0
         while True:
             now[contact] += float(np.clip(goal - now[contact], -0.1, 0.1))
-            bias = physics.GetContactBiasName(contact)
-            ds.set_parameter(device=name, name=bias, value=now[contact] - shift)
+            if circuit and contact == "drain":
+                ds.circuit_alter(name="Vdrain", value=now[contact])
+            else:
+                bias = physics.GetContactBiasName(contact)
+                ds.set_parameter(device=name, name=bias, value=now[contact] - shift)
             solve(**how)
             if abs(goal - now[contact]) < 1e-12:
                 return
