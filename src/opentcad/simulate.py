@@ -1,27 +1,20 @@
-"""Solve the electric potential, the electrons and the holes of a device."""
+"""Solve devices and circuits: constant voltages, voltages that change in time, small signals."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy import sparse
-from scipy.sparse.linalg import splu
 
-from ._dual import Dual, bernoulli, log
+from ._network import Memory, Network, Point
+from ._system import TINY, Array, ConvergenceError, Inside, Past, System
+from .circuit import GROUND, Circuit
 from .device import Device
-from .physics import CHARGE, VACUUM
 
-Array = NDArray[np.float64]
-# Corners of a cell that each side joins: two horizontal and two vertical sides.
-SIDES = ((0, 1), (2, 3), (0, 2), (1, 3))
-
-
-class ConvergenceError(RuntimeError):
-    """The solver did not find a solution, even with small steps of the voltages."""
+Wave = float | tuple[ArrayLike, ArrayLike] | Callable[[float], float]
 
 
 @dataclass(frozen=True, eq=False)
@@ -50,463 +43,286 @@ class State:
 
 @dataclass(frozen=True, eq=False)
 class Curve:
-    """Currents and voltages of each contact in a sweep, and the state at the end."""
+    """Voltages and currents in a sweep, and the states of the devices at the end.
+
+    For a device the names are the ones of its contacts, and the currents are in A for each um of
+    width. For a circuit they are the ones of its nodes, and ``current`` has what the voltages from
+    outside give to the circuit, in A.
+    """
 
     voltage: dict[str, Array]
     current: dict[str, Array]
-    last: State
+    states: tuple[State, ...]
+
+    @property
+    def last(self) -> State:
+        """The state of the device at the end: the first one, in a circuit."""
+        return self.states[0]
 
 
-def _dissect(left: int, right: int, top: int, bottom: int, columns: int = 0) -> list[int]:
-    """Order the nodes of a grid: both halves, and then the line between them (George, 1973)."""
-    columns = columns or right  # the first call has all the grid
-    if right <= left or bottom <= top:
-        return []
-    if (right - left) * (bottom - top) <= 12:
-        return [
-            row * columns + column for row in range(top, bottom) for column in range(left, right)
-        ]
-    if right - left >= bottom - top:
-        middle = (left + right) // 2
-        halves = _dissect(left, middle, top, bottom, columns)
-        halves += _dissect(middle + 1, right, top, bottom, columns)
-        return halves + [row * columns + middle for row in range(top, bottom)]
-    middle = (top + bottom) // 2
-    halves = _dissect(left, right, top, middle, columns)
-    halves += _dissect(left, right, middle + 1, bottom, columns)
-    return halves + [middle * columns + column for column in range(left, right)]
+@dataclass(frozen=True, eq=False)
+class Signal(Curve):
+    """Voltages and currents for each ``time``, in s."""
+
+    time: Array
 
 
-class _System:
-    """The equations of a device on its grid."""
+@dataclass(frozen=True, eq=False)
+class Admittance:
+    """Response of the currents of a device to a small and fast change of its voltages.
 
-    def __init__(self, device: Device) -> None:
-        """Compute what does not depend on the voltages."""
-        self.device = device
-        self.before: State | None = None  # the state before the last one
-        silicon = device.silicon
-        self.thermal = silicon.thermal
-        rows, columns = device.shape
-        self.size = size = rows * columns
-        first = np.arange(size).reshape(rows, columns)[:-1, :-1].ravel()
-        nodes = np.stack([first, first + 1, first + columns, first + columns + 1])
-        wide, high = (
-            grid.ravel() * 1e-7 for grid in np.meshgrid(np.diff(device.x), np.diff(device.y))
-        )
-        x, y = (
-            grid.ravel()
-            for grid in np.meshgrid(
-                (device.x[1:] + device.x[:-1]) / 2, (device.y[1:] + device.y[:-1]) / 2
-            )
-        )
-        permittivity = np.zeros(len(x))
-        conducts = np.zeros(len(x), bool)
-        for box in device.boxes:
-            here = (x > box.x[0]) & (x < box.x[1]) & (y > box.y[0]) & (y < box.y[1])
-            permittivity[here] = box.permittivity or silicon.permittivity
-            conducts[here] = box.permittivity is None
-        if not conducts.any():
-            raise ValueError("the device has no silicon")
+    ``matrix`` has the current of each contact (rows) for one volt at each one (columns), in S for
+    each um of width. The order is the one of ``contacts``.
+    """
 
-        # The potential is linear, so its matrix is always the same.
-        entries: list[Any] = []
-        for (i, j), long, across in zip(
-            SIDES, (wide, wide, high, high), (high, high, wide, wide), strict=True
-        ):
-            pull = permittivity * VACUUM / CHARGE * across / 2 / long
-            one, two = nodes[i], nodes[j]
-            entries += [(one, two, pull), (two, one, pull), (one, one, -pull), (two, two, -pull)]
-        where = [np.concatenate(part) for part in zip(*entries, strict=True)]
-        self.laplace = sparse.csr_matrix((where[2], (where[0], where[1])), (size, size))
-        self.used = np.zeros(size, bool)
-        self.used[nodes[:, permittivity > 0].ravel()] = True
+    contacts: tuple[str, ...]
+    frequency: float
+    matrix: NDArray[np.complex128]
 
-        # Cells and nodes of silicon.
-        self.nodes = nodes[:, conducts]
-        self.wide, self.high = wide[conducts], high[conducts]
-        x, y = x[conducts], y[conducts]
-        parts = [np.broadcast_to(one(x, y), x.shape) for one in device.doping]
-        net = np.sum(parts, axis=0) if parts else np.zeros(len(x))
-        self.doping = np.maximum(np.sum(np.abs(parts), axis=0) if parts else np.zeros(len(x)), 1e10)
-        quarter = self.wide * self.high / 4
-        self.volume = self._share(quarter)
-        self.inside = self.volume > 0
-        safe = np.where(self.inside, self.volume, 1)
-        self.net = self._share(quarter * net)
-        doping = np.where(self.inside, self._share(quarter * self.doping) / safe, 1e10)
-        self.intrinsic = silicon.intrinsic(doping)
-        self.level = np.log(self.intrinsic)
-        self.lifetimes = [silicon.lifetime(carrier, doping) for carrier in (0, 1)]
-        self.depth = self._depth(nodes, conducts, permittivity, x, y)
+    def conductance(self, current: str, voltage: str) -> float:
+        """Return the current in phase with the voltage, in S for each um."""
+        return float(self._entry(current, voltage).real)
 
-        # Charge neutrality, for the contacts and for the first guess.
-        net = np.where(self.inside, self.net / safe, 0)
-        half = np.sqrt((net / 2) ** 2 + self.intrinsic**2) + np.abs(net) / 2
-        many, few = half, self.intrinsic**2 / half
-        self.neutral = [np.where(net >= 0, many, few), np.where(net >= 0, few, many)]
-        self.rest = self.thermal * np.arcsinh(net / 2 / self.intrinsic)
-        self._contacts()
-        self._pattern()
+    def capacitance(self, current: str, voltage: str) -> float:
+        """Return the charge of a contact for one volt at another one, in F for each um.
 
-    def _share(self, amount: Array) -> Array:
-        """Give a quarter of the cells to each corner."""
-        return np.bincount(self.nodes.ravel(), np.tile(amount, 4), self.size)
+        It is positive for a contact with itself, and usually negative for two different ones.
+        """
+        return float(self._entry(current, voltage).imag / (2 * np.pi * self.frequency))
 
-    def _depth(
-        self,
-        nodes: NDArray[np.int_],
-        conducts: NDArray[np.bool_],
-        permittivity: Array,
-        x: Array,
-        y: Array,
-    ) -> Array:
-        """Return the distance from each cell of silicon to the closest insulator, in cm."""
-        insulator = np.zeros(self.size, bool)
-        insulator[nodes[:, ~conducts & (permittivity > 0)].ravel()] = True
-        border = np.flatnonzero(insulator & self.inside)
-        distance = np.full(len(x), np.inf)
-        down, right = np.divmod(border, len(self.device.x))
-        for row in np.unique(down):
-            here = right[down == row]
-            for part in np.split(here, np.flatnonzero(np.diff(here) > 1) + 1):
-                begin, end = self.device.x[part[[0, -1]]]
-                aside = np.maximum(0, np.maximum(begin - x, x - end))
-                distance = np.minimum(distance, np.hypot(aside, self.device.y[row] - y))
-        return np.asarray(distance * 1e-7)
+    def _entry(self, current: str, voltage: str) -> complex:
+        for name in (current, voltage):
+            if name not in self.contacts:
+                raise ValueError(f"the device has no contact {name}")
+        return complex(self.matrix[self.contacts.index(current), self.contacts.index(voltage)])
 
-    def _contacts(self) -> None:
-        """Find the nodes of each contact."""
-        x, y = (grid.ravel() for grid in np.meshgrid(self.device.x, self.device.y))
-        self.contacts: dict[str, NDArray[np.int_]] = {}
-        self.gates: dict[str, float] = {}
-        taken = np.zeros(self.size, bool)
-        for name, contact in self.device.contacts.items():
-            here = self.used.copy()
-            for grid, span in ((x, contact.x), (y, contact.y)):
-                begin, end = np.broadcast_to(span, 2)
-                here &= (grid >= begin - 1e-9) & (grid <= end + 1e-9)
-            found = np.flatnonzero(here)
-            if not len(found):
-                raise ValueError(f"the contact {name} does not touch the device")
-            if taken[found].any():
-                raise ValueError(f"the contact {name} touches another one")
-            taken[found] = True
-            if self.inside[found].all():
-                if contact.work_function is not None:
-                    raise ValueError(f"the contact {name} is on silicon: it has no work function")
-            elif contact.work_function is None or self.inside[found].any():
-                raise ValueError(f"the contact {name} is on an insulator: it needs a work function")
-            else:
-                self.gates[name] = contact.work_function - self.device.silicon.middle
-            self.contacts[name] = found
-        if len(self.gates) == len(self.contacts):
-            raise ValueError("a device needs a contact on the silicon")
 
-    def _pattern(self) -> None:
-        """Prepare the places of the matrix of the linear system."""
-        size = self.size
-        fixed = np.concatenate([~self.used, ~self.inside, ~self.inside])
-        for name, nodes in self.contacts.items():
-            fixed[nodes] = True
-            if name not in self.gates:
-                fixed[nodes + size] = fixed[nodes + 2 * size] = True
-        # The order of the unknowns: with this one the elimination is about three times faster.
-        order = np.array(_dissect(0, self.device.shape[1], 0, self.device.shape[0]))
-        unknown = (order[:, None] + size * np.arange(3)).ravel()
-        self.free = unknown[~fixed[unknown]]
-        number = np.full(3 * size, -1)
-        number[self.free] = np.arange(len(self.free))
-        laplace = self.laplace.tocoo()
-        every = np.arange(size)
-        rows = [laplace.row, every, every]
-        columns = [laplace.col, every + size, every + 2 * size]
-        for carrier in (1, 2):  # recombination
-            rows += [every + carrier * size] * 2
-            columns += [every + size, every + 2 * size]
-            cells = self.nodes + carrier * size
-            both = np.concatenate([self.nodes, cells])
-            rows.append(np.repeat(cells[:, None], 8, axis=1).ravel())
-            columns.append(np.repeat(both[None], 4, axis=0).ravel())
-        row, column = number[np.concatenate(rows)], number[np.concatenate(columns)]
-        self.kept = np.flatnonzero((row >= 0) & (column >= 0))
-        count = len(self.free)
-        key = column[self.kept].astype(np.int64) * count + row[self.kept]
-        unique, self.target = np.unique(key, return_inverse=True)
-        self.row = (unique % count).astype(np.int32)
-        self.column = (unique // count).astype(np.int32)
-        self.start = np.searchsorted(self.column, np.arange(count + 1)).astype(np.int32)
+def _state(system: System, names: list[str], volts: Array, inside: Inside, past: Past) -> State:
+    """Give their shape to the maps of a device."""
+    shape = system.device.shape
+    return State(
+        system.device,
+        dict(zip(names, volts.tolist(), strict=True)),
+        dict(zip(names, system.current(inside, past).tolist(), strict=True)),
+        np.where(system.used, inside.potential, np.nan).reshape(shape),
+        np.where(system.inside, np.maximum(inside.electrons, 0), 0).reshape(shape),
+        np.where(system.inside, np.maximum(inside.holes, 0), 0).reshape(shape),
+    )
 
-    def flux(
-        self, carrier: int, potential: Array, density: Array, frozen: bool
-    ) -> tuple[Array, Array]:
-        """Return the carriers that arrive to each corner of the cells, and the derivatives."""
-        count = self.nodes.shape[1]
-        corners = []
-        for kind, values in enumerate((potential, density)):
-            for corner in range(4):
-                slope = np.zeros((8, count))
-                slope[4 * kind + corner] = 1
-                corners.append(Dual(values[self.nodes[corner]], slope))
-        volts, amount = corners[:4], corners[4:]
-        level = [self.level[self.nodes[corner]] for corner in range(4)]
-        sign = 1 if carrier == 0 else -1
 
-        def gradient(value: list[Any]) -> tuple[Any, Any]:
-            aside = (value[1] - value[0] + value[3] - value[2]) / (2 * self.wide)
-            down = (value[2] - value[0] + value[3] - value[1]) / (2 * self.high)
-            return aside, down
+class _Record:
+    """The voltages and the currents of each point."""
 
-        # Without derivatives the mobility is only a number for each cell.
-        plain = [one.value for one in volts] if frozen else volts
-        filled = [np.log(one.value) if frozen else log(one) for one in amount]
-        fermi = [
-            v - sign * self.thermal * (f - z) for v, f, z in zip(plain, filled, level, strict=True)
-        ]
-        aside, down = gradient(fermi)
-        across = (gradient(plain)[1] ** 2 + 1.0) ** 0.5
-        mobility = self.device.silicon.mobility(
-            carrier,
-            (aside**2 + down**2 + 1.0) ** 0.5,
-            across,
-            self.doping,
-            self.depth,
-            self.device.silicon.temperature,
-        )
-        value, slope = np.zeros((4, count)), np.zeros((4, 8, count))
-        sizes = (
-            (self.wide, self.high),
-            (self.wide, self.high),
-            (self.high, self.wide),
-            (self.high, self.wide),
-        )
-        for (i, j), (long, wide) in zip(SIDES, sizes, strict=True):
-            step = (volts[j] - volts[i]) * (sign / self.thermal) + (level[j] - level[i])
-            moved = amount[j] * bernoulli(step) - amount[i] * bernoulli(-step)
-            moved = moved * (self.thermal * wide / 2 / long) * mobility
-            value[i] += moved.value
-            value[j] -= moved.value
-            slope[i] += moved.slope
-            slope[j] -= moved.slope
-        return value, slope
+    def __init__(self, network: Network, free: NDArray[np.bool_]) -> None:
+        self.network, self.free = network, free
+        self.volts: list[Array] = []
+        self.amperes: list[Array] = []
 
-    def equations(
-        self, potential: Array, density: list[Array], frozen: bool
-    ) -> tuple[Array, Array]:
-        """Return what is left of each equation, and the derivatives in the order of the pattern."""
-        electrons, holes = density
-        size = self.size
-        left = np.empty(3 * size)
-        left[:size] = self.laplace @ potential + (holes - electrons) * self.volume + self.net
-        slopes = [self.laplace.tocoo().data, -self.volume, self.volume]
-        # Recombination in the defects (Shockley, Read and Hall).
-        time_n, time_p = self.lifetimes
-        extra = electrons * holes - self.intrinsic**2
-        slow = time_p * (electrons + self.intrinsic) + time_n * (holes + self.intrinsic)
-        lost = extra / slow * self.volume
-        by_n = (holes - extra / slow * time_p) / slow * self.volume
-        by_p = (electrons - extra / slow * time_n) / slow * self.volume
-        for carrier in (0, 1):
-            value, slope = self.flux(carrier, potential, density[carrier], frozen)
-            begin = (carrier + 1) * size
-            arrived = np.bincount(self.nodes.ravel(), value.ravel(), size)
-            left[begin : begin + size] = arrived - lost
-            slopes += [-by_n, -by_p, slope.ravel()]
-        return left, np.concatenate(slopes)
+    def add(self, point: Point, memory: Memory) -> None:
+        """Keep a point."""
+        self.volts.append(point.volts)
+        self.amperes.append(self.network.currents(point, memory))
 
-    def boundary(
-        self, voltage: Mapping[str, float], potential: Array, density: list[Array]
-    ) -> None:
-        """Write the values at the contacts."""
-        for name, nodes in self.contacts.items():
-            if name in self.gates:
-                potential[nodes] = voltage[name] - self.gates[name]
-            else:
-                potential[nodes] = self.rest[nodes] + voltage[name]
-                for carrier in (0, 1):
-                    density[carrier][nodes] = self.neutral[carrier][nodes]
-
-    def equilibrium(self, voltage: Mapping[str, float]) -> State:
-        """Solve only the potential: without voltages in the silicon there is no current."""
-        potential, density = self.rest.copy(), [one.copy() for one in self.neutral]
-        self.boundary(voltage, potential, density)
-        free = self.used.copy()
-        for nodes in self.contacts.values():
-            free[nodes] = False
-        matrix = self.laplace[free][:, free]
-        for _ in range(300):
-            reduced = np.clip(potential / self.thermal, -200, 200)
-            electrons = np.where(self.inside, self.intrinsic * np.exp(reduced), 0)
-            holes = np.where(self.inside, self.intrinsic * np.exp(-reduced), 0)
-            left = self.laplace @ potential + (holes - electrons) * self.volume + self.net
-            slope = sparse.diags((electrons + holes)[free] * self.volume[free] / self.thermal)
-            change = splu((matrix - slope).tocsc()).solve(-left[free])
-            size = np.abs(change)
-            # A large step follows the logarithm of the exponential growth of the charge.
-            potential[free] += np.sign(change) * np.minimum(
-                size, self.thermal * (1 + np.log1p(size / self.thermal))
-            )
-            if size.max(initial=0) < 1e-11:
-                break
-        else:
-            raise ConvergenceError("the potential without current does not converge")
-        reduced = potential / self.thermal
-        density = [np.where(self.inside, self.intrinsic * np.exp(s * reduced), 1) for s in (1, -1)]
-        self.boundary(voltage, potential, density)
-        return self.state(voltage, potential, density)
-
-    def newton(self, voltage: Mapping[str, float], guess: State) -> State | None:
-        """Solve all the equations from a close state, or return None if it does not converge."""
-        size, free = self.size, self.free
-        potential = np.nan_to_num(guess.potential.ravel())
-        density = [
-            np.where(self.inside, one.ravel(), 1).astype(float)
-            for one in (guess.electrons, guess.holes)
-        ]
-        self.boundary(voltage, potential, density)
-        frozen = True  # the mobility stays constant in the first steps
-        for _ in range(30):
-            left, slopes = self.equations(potential, density, frozen)
-            if not np.isfinite(slopes).all():
-                return None
-            scale = np.concatenate([np.full(size, self.thermal), *density])[free]
-            data = np.bincount(self.target, slopes[self.kept], len(self.row)) * scale[self.column]
-            largest = np.zeros(len(free))
-            np.maximum.at(largest, self.row, np.abs(data))
-            matrix = sparse.csc_matrix(
-                (data / largest[self.row], self.row, self.start), (len(free), len(free))
-            )
-            try:
-                factors = splu(
-                    matrix,
-                    permc_spec="NATURAL",
-                    diag_pivot_thresh=0.01,
-                    options={"SymmetricMode": True},
+    def tables(self, point: Point, memory: Memory) -> tuple[Any, Any, Any]:
+        """Return the voltages, the currents and the last states."""
+        network = self.network
+        names = network.names
+        volts, amperes = np.array(self.volts).T, np.array(self.amperes).T
+        return (
+            dict(zip(names, volts, strict=True)),
+            {n: one for n, one, free in zip(names, amperes, self.free, strict=True) if not free},
+            tuple(
+                _state(system, list(system.contacts), point.volts[places], inside, past)
+                for system, places, inside, past in zip(
+                    network.systems, network.places, point.insides, memory.insides, strict=True
                 )
-                change = factors.solve(-left[free] / largest)
-            except RuntimeError:  # the matrix is singular
-                return None
-            full = np.zeros(3 * size)
-            full[free] = change
-            volts = float(np.abs(full[:size]).max() * self.thermal)
-            if not np.isfinite(volts) or volts > 100:
-                return None
-            damp = min(1.0, 0.5 / volts) if volts > 0 else 1.0
-            potential += damp * self.thermal * full[:size]
-            for carrier in (0, 1):
-                part = damp * full[(carrier + 1) * size : (carrier + 2) * size]
-                density[carrier] = density[carrier] * np.maximum(1 + part, 0.01)
-            relative = float(np.abs(full[size:]).max())
-            if not frozen and volts < 1e-7 and relative < 1e-4:
-                return self.state(voltage, potential, density)
-            frozen = frozen and not (volts < 2e-3 and relative < 0.3)
-        return None
-
-    def state(self, voltage: Mapping[str, float], potential: Array, density: list[Array]) -> State:
-        """Compute the currents, and give their shape to the maps."""
-        flows = []
-        for carrier in (0, 1):
-            value, _ = self.flux(carrier, potential, density[carrier], frozen=True)
-            flows.append(np.bincount(self.nodes.ravel(), value.ravel(), self.size))
-        current = {}
-        for name, nodes in self.contacts.items():
-            # The electrons that arrive to a contact are a current that enters through it.
-            total = 0.0 if name in self.gates else (flows[0][nodes] - flows[1][nodes]).sum()
-            current[name] = float(CHARGE * 1e-4 * total)
-        shape = self.device.shape
-        return State(
-            self.device,
-            {name: float(voltage[name]) for name in self.contacts},
-            current,
-            np.where(self.used, potential, np.nan).reshape(shape),
-            *(np.where(self.inside, one, 0).reshape(shape) for one in density),
+            ),
         )
 
-    def guess(self, state: State, voltage: Mapping[str, float]) -> State:
-        """Continue the change of the last two states until these voltages, if they are in line."""
-        before = self.before
-        if before is None:
-            return state
-        last = np.array([state.voltage[name] - before.voltage[name] for name in voltage])
-        new = np.array([voltage[name] - state.voltage[name] for name in voltage])
-        ratio = float(last @ new / max(last @ last, 1e-20))
-        if not 0 < ratio <= 2 or np.abs(new - ratio * last).max() > 1e-9:
-            return state
-        carriers = []
-        for one, old in ((state.electrons, before.electrons), (state.holes, before.holes)):
-            growth = np.log(np.where(one > 0, one, 1) / np.where(old > 0, old, 1))
-            carriers.append(one * np.exp(np.clip(ratio * growth, -5, 5)))
-        potential = state.potential + ratio * (state.potential - before.potential)
-        return State(self.device, state.voltage, state.current, potential, *carriers)
 
-    def move(self, state: State, voltage: Mapping[str, float], step: float) -> State:
-        """Go from a state to other voltages in small steps."""
-        begin = state.voltage
-        distance = max(abs(voltage[name] - begin[name]) for name in begin)
-        done, part = 0.0, min(1.0, step / distance) if distance > 0 else 1.0
-        while done < 1:
-            goal = min(1.0, done + part)
-            between = {name: begin[name] + goal * (voltage[name] - begin[name]) for name in begin}
-            guess = self.guess(state, between)
-            found = self.newton(between, guess)
-            if found is None and guess is not state:
-                found = self.newton(between, state)
-            if found is None:
-                part /= 2
-                if part * distance < 1e-4:
-                    raise ConvergenceError(f"no solution near {between}")
-            else:
-                self.before, state = state, found
-                done, part = goal, part * 1.5
-        return state
-
-
-def _voltages(system: _System, given: Mapping[str, Any]) -> dict[str, Any]:
-    """Check the names of the contacts, and write zero for the others."""
+def _names(network: Network, given: Mapping[str, Any]) -> tuple[dict[str, Any], NDArray[np.bool_]]:
+    """Check the names, and say which nodes find their voltage: none in a device."""
+    circuit = isinstance(network.target, Circuit)
     for name in given:
-        if name not in system.contacts:
+        if name not in network.names or (circuit and name == GROUND):
+            kind = ("circuit", "node") if circuit else ("device", "contact")
             raise ValueError(
-                f"the device has no contact {name}: it has {', '.join(system.contacts)}"
+                f"the {kind[0]} has no {kind[1]} {name}: it has {', '.join(network.names)}"
             )
-    return {name: given.get(name, 0.0) for name in system.contacts}
+    free = [circuit and name not in given and name != GROUND for name in network.names]
+    return {name: given.get(name, 0.0) for name in network.names}, np.array(free)
 
 
-def solve(device: Device, *, step: float = 0.2, **voltage: float) -> State:
+def solve(target: Device | Circuit, *, step: float = 0.2, **voltage: float) -> State:
     """Find the state of a device with these voltages at its contacts. The others are at zero.
 
     ``step`` is the largest change of a voltage in the way from the equilibrium, in V.
     """
-    curve = sweep(device, step=step, **voltage)
-    return curve.last
+    return sweep(target, step=step, **voltage).last
 
 
-def sweep(device: Device, *, step: float = 0.2, **voltage: ArrayLike) -> Curve:
+def sweep(target: Device | Circuit, *, step: float = 0.2, **voltage: ArrayLike) -> Curve:
     """Find the currents of a device for a list of voltages at one or more of its contacts.
+
+    In a circuit the names are the ones of the nodes. A node without a voltage finds its own.
 
     >>> from opentcad import mosfet
     >>> curve = sweep(mosfet(mesh=2), gate=[0, 1], drain=0.05)
     >>> curve.current["drain"].shape
     (2,)
     """
-    system = _System(device)
-    every = _voltages(system, voltage)
-    table = dict(
-        zip(every, np.broadcast_arrays(*(np.atleast_1d(v) for v in every.values())), strict=True)
-    )
-    if next(iter(table.values())).ndim != 1 or not len(next(iter(table.values()))):
+    network = Network(target)
+    every, free = _names(network, voltage)
+    table = np.array(np.broadcast_arrays(*(np.atleast_1d(v) for v in every.values())), dtype=float)
+    if table.ndim != 2 or not table.shape[1]:
         raise ValueError("the voltages are numbers or lists")
-    if not all(np.isfinite(values).all() for values in table.values()):
+    if not np.isfinite(table).all():
         raise ValueError("the voltages have to be finite")
-    first = {name: float(values[0]) for name, values in table.items()}
-    state = system.equilibrium(
-        {name: v if name in system.gates else 0.0 for name, v in first.items()}
+    network.paths(free)
+    points = [network.equilibrium(table[:, 0])]
+    record = _Record(network, free)
+    for volts in table.T:
+        points = network.move(points, volts, free, step)
+        record.add(points[0], network.still)
+    return Curve(*record.tables(points[0], network.still))
+
+
+def small_signal(state: State, frequency: float) -> Admittance:
+    """Find how the currents of a device follow a small wave at each contact, in Hz.
+
+    >>> from opentcad import mosfet
+    >>> state = solve(mosfet(mesh=2), gate=1, drain=1)
+    >>> small = small_signal(state, 1e6)
+    >>> bool(small.capacitance("gate", "gate") > 0)
+    True
+    """
+    if not frequency > 0:
+        raise ValueError("the frequency has to be positive")
+    system = System(state.device)
+    inside = Inside(
+        np.nan_to_num(state.potential.ravel()),
+        *(
+            np.where(system.inside, np.maximum(one.ravel(), TINY), 1.0)
+            for one in (state.electrons, state.holes)
+        ),
     )
-    currents: dict[str, list[float]] = {name: [] for name in system.contacts}
-    for k in range(len(next(iter(table.values())))):
-        state = system.move(state, {name: float(values[k]) for name, values in table.items()}, step)
-        for name, value in state.current.items():
-            currents[name].append(value)
-    return Curve(
-        {name: np.array(values, dtype=float) for name, values in table.items()},
-        {name: np.array(values) for name, values in currents.items()},
-        state,
+    every = np.ones(len(system.contacts), bool)
+    linear = system.linear(inside, False, Past(rate=2j * np.pi * frequency), every)
+    return Admittance(tuple(system.contacts), float(frequency), linear.conductance)
+
+
+def _wave(name: str, wave: Any, until: float) -> tuple[Callable[[float], float], list[float]]:
+    """Return a voltage as a function of the time, and the times at which its slope changes."""
+    if callable(wave):
+        return wave, []
+    if isinstance(wave, int | float | np.number) and np.isfinite(wave):
+        return (lambda _: float(wave)), []
+    try:
+        times, volts = (np.asarray(one, dtype=float) for one in wave)
+        good = times.shape == volts.shape and times.ndim == 1 and len(times) > 0
+        good = good and bool(np.isfinite(times + volts).all() and np.all(np.diff(times) > 0))
+    except (TypeError, ValueError):
+        good = False
+    if not good:
+        raise ValueError(
+            f"the voltage {name} is a number, a function of the time, or a pair of lists with "
+            "times that grow and voltages"
+        )
+    return (
+        lambda time: float(np.interp(time, times, volts)),
+        [float(time) for time in times if 0 < time < until],
     )
+
+
+def transient(
+    target: Device | Circuit,
+    until: float,
+    *,
+    tolerance: float = 1e-3,
+    largest: float | None = None,
+    start: Mapping[str, float] | None = None,
+    **voltage: Wave,
+) -> Signal:
+    """Follow a device or a circuit in time, from a constant state at zero to ``until``, in s.
+
+    Each voltage is a number, a pair of lists with times and voltages that are joined with lines,
+    or a function of the time. The steps change to keep the error of each one below ``tolerance``,
+    in V. ``largest`` is the longest step. ``start`` has the voltages of some nodes of a circuit
+    before the time zero: then they are free.
+
+    >>> from opentcad import mosfet
+    >>> device = mosfet(mesh=2)
+    >>> signal = transient(device, 3e-11, gate=([0, 1e-11], [0, 1]), drain=1)
+    >>> bool(signal.current["gate"][3] > 0)
+    True
+    """
+    if not (until > 0 and tolerance > 0 and (largest is None or largest > 0)):
+        raise ValueError("the time, the tolerance and the largest step have to be positive")
+    largest = largest or until / 20
+    network = Network(target)
+    every, free = _names(network, voltage)
+    waves, stops = [], {until}
+    for name, wave in every.items():
+        function, corners = _wave(name, wave, until)
+        waves.append(function)
+        stops.update(corners)
+
+    def known(time: float) -> Array:
+        return np.array([wave(time) for wave in waves], dtype=float)
+
+    volts, before = known(0.0), free.copy()
+    for name, value in (start or {}).items():
+        if name not in network.names or not free[network.names.index(name)]:
+            raise ValueError(f"start has a voltage for {name}, and it is not a free node")
+        volts[network.names.index(name)] = value
+        before[network.names.index(name)] = False
+    network.paths(before)
+    point = network.move([network.equilibrium(volts)], volts, before, 0.2)[0]
+    record = _Record(network, free)
+    record.add(point, network.still)
+    times = [0.0]
+    memory = network.still
+    # The last three points without a corner between them, and the charge of the contacts.
+    history = [(0.0, point, network.charges(point))]
+    ends = sorted(stops)
+    first = 1e-3
+    size = first * ends[0]
+    while ends:
+        time = times[-1]
+        left = ends[0] - time
+        size = min(size, largest)
+        # Without a last step that is too small.
+        size = left if size > 0.999 * left else min(size, left / 2) if size > left / 2 else size
+        new = ends[0] if size == left else time + size
+        ages = [new - one[0] for one in history]
+        memory = network.memory(history, size)
+        weights = [
+            float(np.prod([b / (b - a) for j, b in enumerate(ages) if j != i]))
+            for i, a in enumerate(ages)
+        ]
+        guess = network.extend([one[1] for one in history], weights)
+        found = network.newton(known(new), free, guess, memory, frozen=False)
+        if found is None:
+            found = network.newton(known(new), free, history[0][1], memory)
+        error = 0.0
+        if found is not None and len(history) > 1:
+            # The error of the formula, from the distance to the guess (Milne).
+            part = ages[0] / ages[1]
+            if len(history) == 3:
+                part = ages[0] * ages[1] / (ages[0] + ages[1]) / ages[2]
+            error = part * network.distance(found, guess)
+        if found is None or error > 2 * tolerance:
+            size *= 0.25 if found is None else max(0.2, 0.8 * (tolerance / error) ** (1 / 3))
+            if size < 1e-9 * until:
+                raise ConvergenceError(f"no solution near the time {time:.3g} s")
+            continue
+        times.append(new)
+        record.add(found, memory)
+        history = [(new, found, network.charges(found)), *history[:2]]
+        size *= float(np.clip(0.8 * (tolerance / max(error, 1e-12)) ** (1 / 3), 0.3, 2))
+        if new == ends[0]:
+            ends.pop(0)
+            history = history[:1]  # the slopes change here
+            if ends:
+                size = first * (ends[0] - new)
+    return Signal(*record.tables(history[0][1], memory), np.array(times))

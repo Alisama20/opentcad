@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "opentcad"
-description = "Simulation of transistors, diodes and other semiconductor devices in two dimensions (TCAD)"
+description = "Simulation of transistors, diodes and other semiconductor devices, alone or in a circuit (TCAD)"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]

@@ -6,14 +6,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb)
 
-**See inside a transistor: its electrons, its fields and its currents, with a `pip install`.**
+**From the atoms of doping to the speed of a logic gate, with a `pip install`.**
 
-The programs that simulate semiconductor devices (TCAD) are usually commercial, and large. `opentcad` is a small one in Python. Choose the sizes, the doping and the metal of a transistor, or draw your own device with rectangles, and it solves the electric potential, the electrons and the holes in two dimensions. It only needs NumPy and SciPy.
+The programs that simulate semiconductor devices (TCAD) are usually commercial, and large. `opentcad` is a small one in Python. Choose the sizes, the doping and the metal of a transistor, or draw your own device with rectangles, and it solves the electric potential, the electrons and the holes in two dimensions. Then join your transistors in a circuit and follow them in time. It only needs NumPy and SciPy.
 
 <img width="860" alt="The electrons in a transistor of 180 nm that is on, its current against the voltage of the gate for four metals, and its current against the voltage of the drain" src="docs/images/overview.png">
 
 - **A transistor in one line**, of type n or p.
 - **Your own device** with rectangles: diodes, resistors, capacitors, transistors with more than one gate.
+- **Circuits**: logic gates and memory cells with the silicon of each transistor inside, without a model to fit.
+- **Time and small waves**: delays, energies, capacitances and cut-off frequencies.
 - **Silicon with published models** of its mobility, its gap and its defects, and each one can be turned off or changed.
 - **Fast**: about 0.2 s for each voltage in a laptop.
 - **Checked**: the curves of a commercial solver within 3 %, the same currents as another open simulator in six digits, exact solutions and measurements. See the [table](#accuracy).
@@ -73,6 +75,46 @@ Why do the smallest transistors have a gate at both sides? In a short transistor
 
 <img width="860" alt="A transistor of 30 nm with one gate always conducts, and with two gates its current falls by a factor of ten each 69 mV. The voltage to divide the current by 10 against the length: with one gate it grows below 80 nm, and with two gates below 40 nm" src="docs/images/two_gates.png">
 
+## Circuits and time
+
+In a `Circuit` each contact goes to a node with a name, or to the ground. A node without a voltage finds its own. This is an inverter, the simplest logic gate:
+
+```python
+nmos = tcad.mosfet(work_function=4.3, mesh=2)  # a grid that is two times less fine
+pmos = tcad.mosfet(work_function=5.0, kind="p", mesh=2)
+
+inverter = tcad.Circuit()
+inverter.add(nmos, width=1, gate="input", drain="output")
+inverter.add(pmos, width=2, gate="input", drain="output", source="supply", bulk="supply")
+inverter.capacitor("output", "ground", 2e-15)  # the wire and the next gate
+
+curve = tcad.sweep(inverter, input=np.linspace(0, 1.2, 25), supply=1.2)
+curve.voltage["output"]  # from 1.2 to 0 V
+```
+
+`transient` follows a circuit, or only one device, in time. A voltage is a number, two lists with times and voltages, or a function:
+
+```python
+signal = tcad.transient(inverter, 4e-11, input=([5e-12, 15e-12], [0, 1.2]), supply=1.2)
+signal.time, signal.voltage["output"], signal.current["supply"]  # the output falls 12 ps later
+```
+
+It takes about 10 s. The example [`logic_gate.py`](examples/logic_gate.py) changes the voltage of the supply, and finds what each picosecond costs:
+
+<img width="860" alt="The output of the inverter against its input, the output in time, 11 ps later than the input, and the energy against the delay for five voltages of the supply: from 2.9 fJ and 15.6 ps to 11.3 fJ and 10.1 ps" src="docs/images/logic_gate.png">
+
+And [`memory_cell.py`](examples/memory_cell.py) finds how much noise a memory cell of six transistors can have without losing its bit [10]:
+
+<img width="860" alt="The two curves of a memory cell that keeps its bit and of one that is read. The noise margin against the supply goes from 157 to 362 mV, and when it is read from 93 to 184 mV" src="docs/images/memory_cell.png">
+
+`small_signal` gives the response to a small wave at each contact. With it, this is the cut-off frequency of the transistor:
+
+```python
+small = tcad.small_signal(tcad.solve(nmos, gate=1.2, drain=1.2), 1e6)  # at 1 MHz
+charge = small.capacitance("gate", "gate")  # 1.15e-15, in F for each um of width
+small.conductance("drain", "gate") / (2 * np.pi * charge)  # 5.4e+10 Hz
+```
+
 ## Your own silicon
 
 ```python
@@ -103,10 +145,14 @@ At 27 °C the same transistor loses 17 times more. The models are:
 | Current of a long transistor, from 0.3 to 2 V | 0.2 to 0.9 % | exact [7] |
 | Current of transistors of 180 and 60 nm, from 0 to 1.2 V | 0.0001 % | DEVSIM, another simulator [8] |
 | Six curves of a transistor of 180 nm, over nine decades of current | -3.0 to 2.3 % | a commercial solver |
+| Capacitance of the gate of both, from 0 to 1.2 V | 0.0001 % | DEVSIM [8] |
+| Current of the one of 60 nm while it turns on in 20 ps | 0.1 % | DEVSIM [8] |
+| Response of a diode to a small wave | 1 % | exact [6] |
+| Time that a diode needs to turn off | 1 to 3 % | exact [11] |
 | Mobility below the gate, fields up to 0.7 MV/cm | -6 to 2 % | measurements [9] |
 | The same, 0.9 and 1.1 MV/cm | 11 and 25 % | measurements [9] |
 
-The first three rows are in the [tests](tests/test_exact.py). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
+The first three rows and the ones of the diode are in the [tests](tests). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
 
 The one with the commercial solver has the complete models: impurities, surface, maximum velocity, gap and defects. Both programs have the same gap, affinity and lifetimes of silicon, and nothing is fitted to the curves. The transistor is the one of the [original report](#the-original-report):
 
@@ -121,7 +167,8 @@ The one with the commercial solver has the complete models: impurities, surface,
 
 ## Limits
 
-- There is no time and no small signal: only the final state for some voltages.
+- The circuits have transistors, resistors, capacitors and voltages, but no coils. Each transistor is solved complete, so more than about ten need patience.
+- The transistors have no capacitance at the sides of the gate, so a real gate is slower.
 - The electrons are classical. In a real transistor they stay about 1 nm away from the oxide, and it turns on some tens of mV later.
 - Nothing crosses the oxide, and a strong field does not make new electrons, so there is no breakdown.
 - With a strong field below the gate the mobility is too high, as the table says.
@@ -134,7 +181,7 @@ The one with the commercial solver has the complete models: impurities, surface,
 
 ## Examples
 
-The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in the browser](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb). [`transistor.py`](examples/transistor.py) and [`two_gates.py`](examples/two_gates.py) make the pictures of this page. They need Matplotlib: `pip install "opentcad[examples]"`.
+The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in the browser](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb). [`transistor.py`](examples/transistor.py), [`two_gates.py`](examples/two_gates.py), [`logic_gate.py`](examples/logic_gate.py) and [`memory_cell.py`](examples/memory_cell.py) make the pictures of this page. They need Matplotlib: `pip install "opentcad[examples]"`.
 
 [The method](docs/method.md) explains the equations and how the program solves them.
 
@@ -157,6 +204,8 @@ Bugs, questions and new models are welcome in the [issues](https://github.com/Al
 7. H. C. Pao and C. T. Sah, *Solid-State Electronics* **9**, 927 (1966).
 8. J. E. Sanchez, *Journal of Open Source Software* **7**, 3898 (2022).
 9. K. Chen, H. C. Wann, P. K. Ko and C. Hu, *IEEE Electron Device Letters* **17**, 202 (1996). The curve is equation 6.3.7 of C. Hu, [*Modern Semiconductor Devices for Integrated Circuits*](https://www.chu.berkeley.edu/modern-semiconductor-devices-for-integrated-circuits-chenming-calvin-hu-2010/), Pearson (2010).
+10. E. Seevinck, F. J. List and J. Lohstroh, *IEEE Journal of Solid-State Circuits* **22**, 748 (1987).
+11. R. H. Kingston, *Proceedings of the IRE* **42**, 829 (1954).
 
 ## Author
 
