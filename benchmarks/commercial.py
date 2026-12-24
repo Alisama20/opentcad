@@ -1,4 +1,4 @@
-"""The transistor of the original report against a commercial solver.
+"""The transistor of the report against a commercial solver.
 
 ``commercial.csv`` has the currents of that solver in A for each um of width. Both programs have the
 same transistor, the same kinds of models, and the same gap, affinity and lifetimes of silicon.

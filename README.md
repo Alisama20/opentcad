@@ -154,7 +154,7 @@ At 27 °C the same transistor loses 17 times more. The models are:
 
 The first three rows and the ones of the diode are in the [tests](tests). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
 
-The one with the commercial solver has the complete models: impurities, surface, maximum velocity, gap and defects. Both programs have the same gap, affinity and lifetimes of silicon, and nothing is fitted to the curves. The transistor is the one of the [original report](#the-original-report):
+The one with the commercial solver has the complete models: impurities, surface, maximum velocity, gap and defects. Both programs have the same gap, affinity and lifetimes of silicon, and nothing is fitted to the curves. The transistor is the one of the [report](#the-report):
 
 <img width="860" alt="The current against the gate and against the drain. The lines of opentcad go through the points of the commercial solver" src="docs/images/commercial.png">
 
@@ -185,9 +185,11 @@ The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in 
 
 [The method](docs/method.md) explains the equations and how the program solves them.
 
-## The original report
+## The report
 
-This project began with the design of the transistor of 180 nm of this page with a commercial program. The report explains the physics, the choice of the metal, and how to get each number from the curves: [English](report-en.pdf), [Spanish](report-es.pdf). Its sources are in [`latex`](latex).
+The report designs the transistor of 180 nm of this page with `opentcad`. It explains the physics, the grid, how to get each number from the curves, the choice of the metal, and the comparison with a commercial solver: [English](report-en.pdf), [Spanish](report-es.pdf).
+
+One script, [`figures.py`](latex/figures.py), makes all its figures and numbers in about a minute. The sources are in [`latex`](latex). The version for the course was made with a commercial program.
 
 ## Contributing
 
