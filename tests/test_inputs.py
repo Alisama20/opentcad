@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import opentcad as tcad
-from opentcad.simulate import _System
+from opentcad._system import System
 
 BLOCK = tcad.Box((0, 10), (0, 10))
 OXIDE = tcad.Box((0, 10), (-2, 0), 3.9)
@@ -143,6 +143,6 @@ def test_depth_with_two_gates():
         doping=[],
         contacts={"bulk": tcad.Contact((0, 100), 50)},
     )
-    depth = _System(device).depth[:10] * 1e7  # the first row of cells, 1 nm below the surface
+    depth = System(device).depth[:10] * 1e7  # the first row of cells, 1 nm below the surface
     aside = np.array([5, 0, 5, 15, 25, 25, 15, 5, 0, 5])
     np.testing.assert_allclose(depth, np.hypot(aside, 1))

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import opentcad as tcad
-from opentcad.simulate import _System
+from opentcad._system import Inside, Past, System
 
 
 @pytest.fixture(scope="module")
@@ -71,35 +71,37 @@ def test_spread_makes_the_channel_shorter():
     assert wide.current["drain"] > 1.05 * sharp.current["drain"]
 
 
+@pytest.mark.parametrize("rate", [0, 1e12])
 @pytest.mark.parametrize("frozen", [False, True])
 @pytest.mark.parametrize(
     "silicon", [None, tcad.Silicon(mobility=tcad.Mobility(constant=(500, 200)))]
 )
-def test_derivatives(silicon, frozen):
+def test_derivatives(silicon, frozen, rate):
     if frozen:  # in this mode the mobility has no derivative, so it has to be constant
         flat = tcad.Mobility(surface=False, saturation=False, constant=(500, 200))
         silicon = tcad.Silicon(mobility=flat)
     device = tcad.mosfet(length=60, silicon=silicon, mesh=4)
-    system = _System(device)
+    system = System(device)
     state = tcad.solve(device, gate=0.7, drain=0.4)
-    potential = np.nan_to_num(state.potential.ravel())
-    density = [np.where(system.inside, n.ravel(), 1) for n in (state.electrons, state.holes)]
+    point = [np.nan_to_num(state.potential.ravel())]
+    point += [np.where(system.inside, n.ravel(), 1) for n in (state.electrons, state.holes)]
     generator = np.random.default_rng(1)
     move = [generator.normal(size=system.size) * system.used * 0.01 * system.thermal]
-    move += [generator.normal(size=system.size) * system.inside * 0.01 * n for n in density]
+    move += [generator.normal(size=system.size) * system.inside * 0.01 * n for n in point[1:]]
     for name, nodes in system.contacts.items():
         for part in move[: 1 if name in system.gates else 3]:
             part[nodes] = 0
-    _, slopes = system.equations(potential, density, frozen)
+    past = Past(rate)
+    _, slopes, _ = system.equations(Inside(*point), frozen, past)
     values = np.bincount(system.target, slopes[system.kept], len(system.row))
     change = values * np.concatenate(move)[system.free][system.column]
     expected = np.bincount(system.row, change, len(system.free))
     small = 1e-4
     ends = [
         system.equations(
-            potential + sign * small * move[0],
-            [n + sign * small * m for n, m in zip(density, move[1:], strict=True)],
+            Inside(*(one + sign * small * part for one, part in zip(point, move, strict=True))),
             frozen,
+            past,
         )[0]
         for sign in (1, -1)
     ]

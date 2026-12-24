@@ -1,5 +1,7 @@
 """The same transistor in DEVSIM, another open simulator (J. E. Sanchez, JOSS 7, 3898, 2022).
 
+It compares the current, the capacitance of the gate, and the current while the transistor turns on.
+
 Both programs use the same grid, a constant mobility and no change of the gap. DEVSIM is not a
 dependency of opentcad: ``uv run --with devsim python benchmarks/devsim_mosfet.py``. In Windows it
 also needs ``--with mkl``.
@@ -11,11 +13,12 @@ import io
 import numpy as np
 
 import opentcad as tcad
-from opentcad.simulate import _System
+from opentcad._system import System
 
 LENGTHS = (180, 60)
 GATE = (0.0, 0.4, 0.8, 1.2)
 DRAIN = (0.05, 1.2)
+RISE, LAST = 20e-12, 30e-12
 MOBILITY = (400.0, 200.0)
 LIFETIMES = (1e-7, 1e-7)
 SILICON = tcad.Silicon(
@@ -26,8 +29,8 @@ SILICON = tcad.Silicon(
 NAMES = ("gate", "source", "drain", "bulk")
 
 
-def other(device, gate_work):
-    """Return the drain currents of DEVSIM for the voltages of the table."""
+def build(device, gate_work):
+    """Make the device in DEVSIM. Return its name, and a function that changes a voltage."""
     import devsim as ds
     from devsim.python_packages import simple_physics as physics
     from devsim.python_packages.model_create import CreateNodeModel, CreateSolution
@@ -84,7 +87,7 @@ def other(device, gate_work):
         ds.set_parameter(device=name, region="bulk", name=key, value=value)
     ds.set_parameter(device=name, region="oxide", name="Permittivity", value=3.9 * permittivity)
     # The doping of a node is the mean of the cells around it, as in opentcad.
-    system = _System(device)
+    system = System(device)
     places = np.meshgrid(device.x * 1e-7, device.y * 1e-7)
     keys = np.round(np.stack([place.ravel() for place in places], 1) * 1e12).astype(np.int64)
     volume = np.where(system.inside, system.volume, 1)
@@ -114,8 +117,9 @@ def other(device, gate_work):
             physics.CreateSiliconPotentialOnlyContact(name, "bulk", contact)
     physics.CreateSiliconOxideInterface(name, "surface")
 
-    def solve():
-        ds.solve(type="dc", absolute_error=1e10, relative_error=1e-8, maximum_iterations=100)
+    def solve(**how):
+        how = {"type": "dc", **how}
+        ds.solve(absolute_error=1e10, relative_error=1e-8, maximum_iterations=100, **how)
 
     offset = gate_work - SILICON.middle
     ds.set_parameter(device=name, name=physics.GetContactBiasName("gate"), value=-offset)
@@ -138,28 +142,72 @@ def other(device, gate_work):
 
     now = {"gate": 0.0, "drain": 0.0}
 
-    def go(contact, goal):
+    def go(contact, goal, **how):
         shift = offset if contact == "gate" else 0.0
-        while abs(goal - now[contact]) > 1e-12:
+        while True:
             now[contact] += float(np.clip(goal - now[contact], -0.1, 0.1))
             bias = physics.GetContactBiasName(contact)
             ds.set_parameter(device=name, name=bias, value=now[contact] - shift)
-            solve()
+            solve(**how)
+            if abs(goal - now[contact]) < 1e-12:
+                return
 
+    return name, go
+
+
+def current(name, contact):
+    """Return the current of the carriers in A for each um."""
+    import devsim as ds
+
+    names = ("ElectronContinuityEquation", "HoleContinuityEquation")
+    one = [ds.get_contact_current(device=name, contact=contact, equation=e) for e in names]
+    return 1e-4 * sum(one)
+
+
+def charge(name, contact):
+    """Return the charge of the metal in C for each um."""
+    import devsim as ds
+
+    return 1e-4 * ds.get_contact_charge(device=name, contact=contact, equation="PotentialEquation")
+
+
+def constant(name, go):
+    """Return the drain currents for the voltages of the table."""
     found = []
     for drain in DRAIN:
         go("gate", 0.0)
         go("drain", drain)
         for gate in GATE:
             go("gate", gate)
-            total = sum(
-                ds.get_contact_current(
-                    device=name, contact="drain", equation=f"{carrier}ContinuityEquation"
-                )
-                for carrier in ("Electron", "Hole")
-            )
-            found.append(1e-4 * total)
+            found.append(current(name, "drain"))
     return np.reshape(found, (len(DRAIN), len(GATE)))
+
+
+def capacitance(name, go, gate, small=1e-3):
+    """Return the change of the charge of the gate for one volt at the gate."""
+    ends = []
+    for sign in (1, -1):
+        go("gate", gate + sign * small)
+        ends.append(charge(name, "gate"))
+    return (ends[0] - ends[1]) / (2 * small)
+
+
+def turn_on(name, go, step):
+    """Return the time and the current of the drain, with a gate that goes from 0 to 1.2 V.
+
+    It is the formula of Euler: its error is proportional to the step.
+    """
+    go("gate", 0.0)
+    go("gate", 0.0, type="transient_dc")
+    before, time, found = charge(name, "drain"), [], []
+    for k in range(1, round(LAST / step) + 1):
+        volts = 1.2 * min(1.0, k * step / RISE)
+        go("gate", volts, type="transient_bdf1", tdelta=step, charge_error=1e10)
+        after = charge(name, "drain")
+        time.append(k * step)
+        found.append(current(name, "drain") + (after - before) / step)
+        before = after
+    return np.array(time), np.array(found)
 
 
 def main():
@@ -169,15 +217,35 @@ def main():
             length=length, work_function=work, spacer=20, silicon=SILICON, mesh=1.5
         )
         with contextlib.redirect_stdout(io.StringIO()):
-            known = other(device, work)
+            name, go = build(device, work)
+            known = constant(name, go)
         for row, drain in enumerate(DRAIN):
             curve = tcad.sweep(device, gate=GATE, drain=drain)
             for gate, one, two in zip(GATE, curve.current["drain"], known[row], strict=True):
-                print(
-                    f"length {length} nm, drain {drain} V, gate {gate} V:"
-                    f" opentcad {one:.6e}, DEVSIM {two:.6e} A/um, {100 * (one / two - 1):+.4f} %",
-                    flush=True,
-                )
+                show(f"length {length} nm, drain {drain} V, gate {gate} V", one, two, "A/um")
+        with contextlib.redirect_stdout(io.StringIO()):
+            known = [capacitance(name, go, gate) for gate in GATE]
+        for gate, two in zip(GATE, known, strict=True):
+            small = tcad.small_signal(tcad.solve(device, gate=gate, drain=DRAIN[-1]), 1.0)
+            show(
+                f"length {length} nm, gate {gate} V", small.capacitance("gate", "gate"), two, "F/um"
+            )
+    with contextlib.redirect_stdout(io.StringIO()):
+        # Two steps, to take out the error that is proportional to the step.
+        (time, once), (_, twice) = (turn_on(name, go, step) for step in (0.25e-12, 0.125e-12))
+        known = 2 * twice[1::2] - once
+    signal = tcad.transient(
+        device, LAST, gate=([0, RISE], [0, 1.2]), drain=DRAIN[-1], tolerance=1e-4
+    )
+    for at in (5e-12, 10e-12, 15e-12, 19e-12, 25e-12):
+        one = np.interp(at, signal.time, signal.current["drain"])
+        show(f"length {length} nm, at {at * 1e12:.0f} ps", one, np.interp(at, time, known), "A/um")
+
+
+def show(what, one, two, unit):
+    """Print both results."""
+    difference = 100 * (one / two - 1)
+    print(f"{what}: opentcad {one:.6e}, DEVSIM {two:.6e} {unit}, {difference:+.4f} %", flush=True)
 
 
 if __name__ == "__main__":

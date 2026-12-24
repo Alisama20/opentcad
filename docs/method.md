@@ -62,6 +62,36 @@ The derivatives do not come from formulas by hand. Each number carries its deriv
 
 The linear systems have three unknowns for each node. SuperLU solves them, in the order of nested dissection (George, 1973): first both halves of the grid, and then the line between them. It takes a third of the time of the usual order.
 
+## Time
+
+With time, the charge of each box changes:
+
+$$\nabla\cdot\mathbf J_n = q\left(R + \frac{\partial n}{\partial t}\right), \qquad \nabla\cdot\mathbf J_p = -q\left(R + \frac{\partial p}{\partial t}\right).$$
+
+The derivative uses the last two points (Gear, 1971). With $h$ the step and $r$ its ratio to the one before,
+
+$$\frac{\partial n}{\partial t} \approx \frac1h\left[\frac{1+2r}{1+r}\,n_{k+1} - (1+r)\,n_k + \frac{r^2}{1+r}\,n_{k-1}\right].$$
+
+After a corner of a voltage it begins again with the formula of Euler, which needs only one point.
+
+**Steps.** A parabola through the last three points guesses the next one. The distance between the guess and the solution gives the error of the step, and the next step is as long as the `tolerance` allows. For the carriers the error is the change of their part of the charge at each place, in units of $V_T$.
+
+**Current of a contact.** It is the one of the carriers and the change of the charge of the metal, which is what is left of the equation of the potential at its nodes. The sum of the currents of all the contacts is then zero at each step, up to rounding.
+
+**Densities below zero.** The formula with two points can give a density a little below zero where there are almost no carriers. It stays like that, because to put zero there would create charge.
+
+## Small waves
+
+At a frequency $\omega$ each unknown changes as $e^{i\omega t}$, so $\partial/\partial t$ is only $i\omega$. The matrix is the last one of the method of Newton with these new terms, and one linear system gives the current of each contact for one volt at each one. There is no small step to choose.
+
+## Circuits
+
+The voltage of a node is one more unknown, and its equation says that the currents that leave it add to zero. In each iteration, the unknowns inside of a device are
+
+$$\delta u = \delta u_0 + \sum_c \frac{\partial u}{\partial V_c}\,\delta V_c,$$
+
+where $c$ are its contacts. The factors of the matrix are the same for all these terms. Each device then gives to the circuit its current and a small matrix of conductances, as a resistor does. The circuit finds $\delta V$, and the devices their $\delta u$. It is the method of Newton for everything together, and not a loop between the devices and the circuit. The devices are solved at the same time in different threads.
+
 ## Numbers of a transistor
 
 - `threshold`: the tangent of the curve at its largest slope crosses zero at this voltage. With `at`, the voltage for a given current.
