@@ -21,32 +21,33 @@ SILICON = tcad.Silicon(
 )
 
 
-def pao_sah(gate, drain, length):
-    """Return the current of a transistor in A for each um of width."""
+def charge(gate, split):
+    """Return the electrons below each cm2 of the gate, in C, where the channel is at a voltage."""
     thermal, inside = SILICON.thermal, 11.7 * VACUUM
     fermi = thermal * np.log(DOPING / float(SILICON.intrinsic(0)))
     flat = WORK - SILICON.middle - fermi
 
-    def field(bend, split):
+    def field(bend):
         """Field where the bands go down by this voltage."""
         few = np.exp(-(2 * fermi + split) / thermal)
         square = thermal * np.expm1(-bend / thermal) + bend
         square += few * (thermal * np.expm1(bend / thermal) - bend)
         return np.sqrt(2 * CHARGE * DOPING / inside * max(square, 0))
 
-    def charge(split):
-        """Electrons below each cm2 of the gate, in C."""
-        ratio = inside * OXIDE * 1e-7 / (3.9 * VACUUM)
-        top = brentq(lambda bend: gate - flat - bend - ratio * field(bend, split), 1e-9, 5)
+    ratio = inside * OXIDE * 1e-7 / (3.9 * VACUUM)
+    top = brentq(lambda bend: gate - flat - bend - ratio * field(bend), 1e-9, 5)
 
-        def slice_(bend):
-            electrons = DOPING * np.exp((bend - 2 * fermi - split) / thermal)
-            return electrons / field(bend, split)
+    def slice_(bend):
+        return DOPING * np.exp((bend - 2 * fermi - split) / thermal) / field(bend)
 
-        begin = fermi / 2
-        return CHARGE * quad(slice_, begin, top, points=[max(begin, top - 0.25)], limit=400)[0]
+    begin = fermi / 2
+    return CHARGE * quad(slice_, begin, top, points=[max(begin, top - 0.25)], limit=400)[0]
 
-    return MOBILITY / (length * 1e-7) * quad(charge, 0, drain, limit=100)[0] * 1e-4
+
+def pao_sah(gate, drain, length):
+    """Return the current of a transistor in A for each um of width."""
+    total = quad(lambda split: charge(gate, split), 0, drain, limit=100)[0]
+    return MOBILITY / (length * 1e-7) * total * 1e-4
 
 
 def main():

@@ -84,6 +84,27 @@ After a corner of a voltage it begins again with the formula of Euler, which nee
 
 At a frequency $\omega$ each unknown changes as $e^{i\omega t}$, so $\partial/\partial t$ is only $i\omega$. The matrix is the last one of the method of Newton with these new terms, and one linear system gives the current of each contact for one volt at each one. There is no small step to choose.
 
+## Noise
+
+Each random event adds a few carriers to the equation of a node, or takes them. The question is how much the current of a contact changes then. With $F(u)=0$ the equations, $J$ their matrix and $I(u)$ the current, one transposed system answers it for all the nodes at the same time [Shockley, Copeland and James, 1966]:
+
+$$J^{\mathsf T}\lambda = -\frac{\partial I}{\partial u}, \qquad \delta I = \lambda\cdot\delta F.$$
+
+The noise is then a sum over the places where something happens, because they are independent:
+
+- **Movement of the carriers.** Each side between two boxes is a small resistor. Its noise is $4kT$ times the current that crosses it over the difference of the quasi-Fermi levels, and its effect is $(\lambda_2-\lambda_1)^2$. In equilibrium the sum is $4kTG$, as Nyquist says, also in the discrete equations.
+- **Pairs in the defects.** Each one that appears or disappears is an event, and it changes both $\lambda_n$ and $\lambda_p$.
+- **Traps of the insulator** [McWhorter, 1957]. The electrons go in and out of them by tunneling, and each depth has its own time. For an area $A$ of the surface the number of full traps has a noise
+
+$$S_N = \frac{A\,N_T\,kT}{\gamma f},$$
+
+  with $N_T$ the traps in each cm³ and eV and $\gamma$ the `decay` of the wave of an electron. A full trap is one electron more in the equation of the potential at the surface. With `scattering`, it also slows the carriers at less than 10 nm down: $\delta\ln\mu = -\alpha\mu\,\delta Q$ [Ghibaudo et al., 1991].
+- **Mobility** [Hooge, 1969]. In each cell with $N$ carriers $S_{\ln\mu} = \alpha_H/(fN)$.
+
+The step of one electron, `Noise.step`, is the part of $\lambda$ of the potential. It has no approximation other than a small change.
+
+The noise is the one of a slow signal. Near the cut-off frequency of the device the charges need time to follow, and the white noise changes.
+
 ## Circuits
 
 The voltage of a node is one more unknown, and its equation says that the currents that leave it add to zero. In each iteration, the unknowns inside of a device are

@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb)
 
-**From the atoms of doping to the speed of a logic gate, with a `pip install`.**
+**From the atoms of doping to the speed of a logic gate and the noise of a transistor, with a `pip install`.**
 
 The programs that simulate semiconductor devices (TCAD) are usually commercial, and large. `opentcad` is a small one in Python. Choose the sizes, the doping and the metal of a transistor, or draw your own device with rectangles, and it solves the electric potential, the electrons and the holes in two dimensions. Then join your transistors in a circuit and follow them in time. It only needs NumPy and SciPy.
 
@@ -16,6 +16,7 @@ The programs that simulate semiconductor devices (TCAD) are usually commercial, 
 - **Your own device** with rectangles: diodes, resistors, capacitors, transistors with more than one gate.
 - **Circuits**: logic gates and memory cells with the silicon of each transistor inside, without a model to fit.
 - **Time and small waves**: delays, energies, capacitances and cut-off frequencies.
+- **Noise**: thermal, shot and 1/f, and what one electron in a trap does to the current.
 - **Silicon with published models** of its mobility, its gap and its defects, and each one can be turned off or changed.
 - **Fast**: about 0.2 s for each voltage in a laptop.
 - **Checked**: the curves of a commercial solver within 3 %, the same currents as another open simulator in six digits, exact solutions and measurements. See the [table](#accuracy).
@@ -115,6 +116,30 @@ charge = small.capacitance("gate", "gate")  # 1.15e-15, in F for each um of widt
 small.conductance("drain", "gate") / (2 * np.pi * charge)  # 5.4e+10 Hz
 ```
 
+## Noise
+
+The current of a transistor is never quiet. Its carriers move at random, and some of them stop in the traps of the oxide for a while. `noise` finds both effects in any device:
+
+```python
+transistor = tcad.mosfet(work_function=4.3, spacer=20)
+state = tcad.solve(transistor, gate=0.8, drain=1.0)
+found = tcad.noise(state, "drain", traps=1e17)  # traps in each cm3 and eV of the oxide
+
+found.white  # 8.7e-24, thermal and shot noise in A2/Hz for each um of width
+found.flicker  # 8.4e-17, the 1/f noise at 1 Hz
+found.corner  # 9.7e+06 Hz, where both are equal
+found([1e3, 1e6, 1e9])  # the noise at each frequency
+found.step.min()  # -7.8e-08 A, what the current loses when one electron stops at the worst place
+```
+
+The thermal and the shot noise have no parameter. The 1/f noise comes from the traps [14], which can also slow the other carriers down [17], or from the mobility [16]. One more linear system gives the effect of an electron at all the points [15], so the noise is as fast as one more voltage.
+
+For the noise of the traps there is a formula that everybody uses, with the slope of the current. It is only right for a long transistor with a low voltage at the drain. In this one of 180 nm the noise is up to two times higher:
+
+<img width="860" alt="A map of the current that stops when one electron stops at each point: the worst places are below the gate, near the surface. The noise against the frequency for three gate voltages. The 1/f noise over the usual formula goes from 1.6 to 1.03 with 0.05 V at the drain, and from 1.9 to 1.15 with 1 V" src="docs/images/noise.png">
+
+It is the example [`noise.py`](examples/noise.py). To find the density of traps from a measurement, see [flickernoise](https://github.com/Alisama20/flickernoise).
+
 ## Your own silicon
 
 ```python
@@ -149,10 +174,15 @@ At 27 °C the same transistor loses 17 times more. The models are:
 | Current of the one of 60 nm while it turns on in 20 ps | 0.1 % | DEVSIM [8] |
 | Response of a diode to a small wave | 1 % | exact [6] |
 | Time that a diode needs to turn off | 1 to 3 % | exact [11] |
+| Thermal noise of transistors without a current, with all the models | 10⁻⁸ | exact [12] |
+| Noise of a diode, from -0.5 to 0.5 V | 0.2 % | exact [13] |
+| Thermal noise of a long transistor, with 0.05 and 1 V at the drain | 0 to 0.3 % | exact |
+| 1/f noise of the traps in one of 32 µm | -4 to -0.2 % | exact in the limit of a long one [14] |
+| All the noises of transistors of 180 and 60 nm, and the largest step | 0.0001 % | with the maps of DEVSIM [8] |
 | Mobility below the gate, fields up to 0.7 MV/cm | -6 to 2 % | measurements [9] |
 | The same, 0.9 and 1.1 MV/cm | 11 and 25 % | measurements [9] |
 
-The first three rows and the ones of the diode are in the [tests](tests). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
+The first three rows, the ones of the diode and the first one of the noise are in the [tests](tests). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`long_noise.py`](benchmarks/long_noise.py), [`devsim_noise.py`](benchmarks/devsim_noise.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
 
 The one with the commercial solver has the complete models: impurities, surface, maximum velocity, gap and defects. Both programs have the same gap, affinity and lifetimes of silicon, and nothing is fitted to the curves. The transistor is the one of the [report](#the-report):
 
@@ -169,6 +199,8 @@ The one with the commercial solver has the complete models: impurities, surface,
 
 - The circuits have transistors, resistors, capacitors and voltages, but no coils. Each transistor is solved complete, so more than about ten need patience.
 - The transistors have no capacitance at the sides of the gate, so a real gate is slower.
+- The noise is the one of a device much slower than its cut-off frequency. A trapped electron is a line along the width: in a very narrow transistor a point can stop more current.
+- The metal of `mosfet` touches the gate, so all the current enters at one point. For the noise, move it away with `spacer=20`.
 - The electrons are classical. In a real transistor they stay about 1 nm away from the oxide, and it turns on some tens of mV later.
 - Nothing crosses the oxide, and a strong field does not make new electrons, so there is no breakdown.
 - With a strong field below the gate the mobility is too high, as the table says.
@@ -181,7 +213,7 @@ The one with the commercial solver has the complete models: impurities, surface,
 
 ## Examples
 
-The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in the browser](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb). [`transistor.py`](examples/transistor.py), [`two_gates.py`](examples/two_gates.py), [`logic_gate.py`](examples/logic_gate.py) and [`memory_cell.py`](examples/memory_cell.py) make the pictures of this page. They need Matplotlib: `pip install "opentcad[examples]"`.
+The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in the browser](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb). [`transistor.py`](examples/transistor.py), [`two_gates.py`](examples/two_gates.py), [`logic_gate.py`](examples/logic_gate.py), [`memory_cell.py`](examples/memory_cell.py) and [`noise.py`](examples/noise.py) make the pictures of this page. They need Matplotlib: `pip install "opentcad[examples]"`.
 
 [The method](docs/method.md) explains the equations and how the program solves them.
 
@@ -208,6 +240,12 @@ Bugs, questions and new models are welcome in the [issues](https://github.com/Al
 9. K. Chen, H. C. Wann, P. K. Ko and C. Hu, *IEEE Electron Device Letters* **17**, 202 (1996). The curve is equation 6.3.7 of C. Hu, [*Modern Semiconductor Devices for Integrated Circuits*](https://www.chu.berkeley.edu/modern-semiconductor-devices-for-integrated-circuits-chenming-calvin-hu-2010/), Pearson (2010).
 10. E. Seevinck, F. J. List and J. Lohstroh, *IEEE Journal of Solid-State Circuits* **22**, 748 (1987).
 11. R. H. Kingston, *Proceedings of the IRE* **42**, 829 (1954).
+12. H. Nyquist, *Physical Review* **32**, 110 (1928).
+13. W. Schottky, *Annalen der Physik* **362**, 541 (1918).
+14. A. L. McWhorter, in *Semiconductor Surface Physics*, University of Pennsylvania Press (1957).
+15. W. Shockley, J. A. Copeland and R. P. James, in *Quantum Theory of Atoms, Molecules and the Solid State*, Academic Press (1966).
+16. F. N. Hooge, *Physics Letters A* **29**, 139 (1969).
+17. G. Ghibaudo et al., *Physica Status Solidi A* **124**, 571 (1991).
 
 ## Author
 
