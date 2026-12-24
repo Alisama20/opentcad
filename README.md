@@ -16,7 +16,7 @@ The programs that simulate semiconductor devices (TCAD) are usually commercial, 
 - **Your own device** with rectangles: diodes, resistors, capacitors, transistors with more than one gate.
 - **Silicon with published models** of its mobility, its gap and its defects, and each one can be turned off or changed.
 - **Fast**: about 0.2 s for each voltage in a laptop.
-- **Checked**: exact solutions, measurements, and the same currents as another simulator in six digits. See the [table](#accuracy).
+- **Checked**: the curves of a commercial solver within 3 %, the same currents as another open simulator in six digits, exact solutions and measurements. See the [table](#accuracy).
 
 ## Installation
 
@@ -102,10 +102,22 @@ At 27 °C the same transistor loses 17 times more. The models are:
 | Swing of a thin transistor with two gates, from 250 to 400 K | 0.5 % | exact |
 | Current of a long transistor, from 0.3 to 2 V | 0.2 to 0.9 % | exact [7] |
 | Current of transistors of 180 and 60 nm, from 0 to 1.2 V | 0.0001 % | DEVSIM, another simulator [8] |
+| Six curves of a transistor of 180 nm, over nine decades of current | -3.0 to 2.3 % | a commercial solver |
 | Mobility below the gate, fields up to 0.7 MV/cm | -6 to 2 % | measurements [9] |
 | The same, 0.9 and 1.1 MV/cm | 11 and 25 % | measurements [9] |
 
-The first three rows are in the [tests](tests/test_exact.py). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
+The first three rows are in the [tests](tests/test_exact.py). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py), [`commercial.py`](benchmarks/commercial.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
+
+The one with the commercial solver has the complete models: impurities, surface, maximum velocity, gap and defects. Both programs have the same gap, affinity and lifetimes of silicon, and nothing is fitted to the curves. The transistor is the one of the [original report](#the-original-report):
+
+<img width="860" alt="The current against the gate and against the drain. The lines of opentcad go through the points of the commercial solver" src="docs/images/commercial.png">
+
+| | `opentcad` | Commercial solver |
+|---|---|---|
+| Voltage at which it turns on | 0.052 V | 0.050 V |
+| Voltage that divides the current by 10 | 71.4 mV | 71.4 mV |
+| Current when it is on, with 1 V at the drain | 448 µA/µm | 459 µA/µm |
+| Current when it is off, with 1 V at the drain | 2.32 µA/µm | 2.32 µA/µm |
 
 ## Limits
 
