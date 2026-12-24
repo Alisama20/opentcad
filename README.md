@@ -1,184 +1,157 @@
-# MOSFET-TCAD-Sentaurus
+# opentcad
 
-2D TCAD drift-diffusion simulation of a **180 nm n-channel MOSFET** on a p-type Si substrate using **Synopsys Sentaurus** (SDE + SDevice + Inspect, vX-2025.09). Generates the complete I–V characterisation (ID–VG transfer curves, ID–VD output curves), extracts key figures of merit (V_T, SS, g_m, I_ON/I_OFF, DIBL), and optimises the gate metal work function to maximise the I_ON/I_OFF ratio.
+[![CI](https://github.com/Alisama20/opentcad/actions/workflows/ci.yml/badge.svg)](https://github.com/Alisama20/opentcad/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/opentcad)](https://pypi.org/project/opentcad/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb)
 
-## Repository structure
+**See inside a transistor: its electrons, its fields and its currents, with a `pip install`.**
 
-```
-MOSFET-TCAD-Sentaurus/
-├── sentaurus/
-│   ├── sde_dvs.cmd              # SDE — device geometry, doping, meshing
-│   ├── sdevice_idvg_des.cmd     # SDevice — ID–VG sweep (VD = 50 mV and 1.2 V)
-│   ├── sdevice_idvd_des.cmd     # SDevice — ID–VD sweep (family of curves)
-│   ├── sdevice_op_des.cmd       # SDevice — operating-point snapshot
-│   ├── inspect_ins.cmd          # Inspect — VT / gm / ION / IOFF / SS extraction
-│   ├── mos_models.par           # Physical model parameters
-│   ├── gtree.dat                # Sentaurus Workbench project tree
-│   └── REPRODUCIR.sh            # Shell script to reproduce all simulations
-├── scripts/
-│   ├── parse_plt.py             # DF-ISE .plt file parser
-│   ├── analyze.py               # Core analysis module (VT, SS, gm, ION/IOFF, DIBL)
-│   ├── make_iv_figures.py       # ID–VG and ID–VD figure generator
-│   ├── make_mesh_figures.py     # Mesh and device geometry figures
-│   ├── make_profile_figures.py  # Doping, E-field, electron density profiles
-│   └── make_versions.py         # Work-function sweep and ION/IOFF optimisation
-├── data/
-│   ├── idvg_VD50mV.txt          # ID–VG data at VD = 50 mV
-│   ├── idvg_VD1V.txt            # ID–VG data at VD = 1.2 V
-│   ├── idvd_VG03/06/09/12.txt   # ID–VD curves at four gate biases
-│   ├── parametros_base.txt      # Extracted figures of merit (base design)
-│   ├── versiones_resumen.csv    # ION/IOFF/VT summary across WF sweep
-│   ├── cut_dop_*.csv            # Doping profile cuts (vertical / lateral)
-│   ├── cut_edens_*.csv          # Electron density cuts (ON / subthreshold / VT)
-│   └── cut_efield_*.csv         # Electric field cuts near drain
-├── figures/
-│   ├── fig01a_malla_completa.png
-│   ├── fig01b_malla_canal.png
-│   ├── fig01c_malla_drenador.png
-│   ├── fig02a_dopado_vertical.png
-│   ├── fig02b_dopado_lateral.png
-│   ├── fig03_idvg_VD50mV.png
-│   ├── fig04_idvg_log_ION_IOFF.png
-│   ├── fig05_idvd_familia.png
-│   ├── fig11_campo_drenador.png
-│   ├── fig12_distribucion_electrones.png
-│   ├── fig13_versiones_idvg.png
-│   └── fig14_optimizacion_ION_IOFF.png
-├── docs/
-│   ├── EXPLICACION_DEL_TRABAJO.txt  # Lab notebook / detailed workflow guide
-│   └── INFORMACION ADICIONAL.txt    # Professor Q&A on simulation parameters
-├── .gitattributes
-├── .gitignore
-└── README.md
-```
+The programs that simulate semiconductor devices (TCAD) are usually commercial, and large. `opentcad` is a small one in Python. Choose the sizes, the doping and the metal of a transistor, or draw your own device with rectangles, and it solves the electric potential, the electrons and the holes in two dimensions. It only needs NumPy and SciPy.
 
----
+<img width="860" alt="The electrons in a transistor of 180 nm that is on, its current against the voltage of the gate for four metals, and its current against the voltage of the drain" src="docs/images/overview.png">
 
-## Device specification
+- **A transistor in one line**, of type n or p.
+- **Your own device** with rectangles: diodes, resistors, capacitors, transistors with more than one gate.
+- **Silicon with published models** of its mobility, its gap and its defects, and each one can be turned off or changed.
+- **Fast**: about 0.2 s for each voltage in a laptop.
+- **Checked**: exact solutions, measurements, and the same currents as another simulator in six digits. See the [table](#accuracy).
 
-| Parameter | Value |
-|---|---|
-| Technology node | 180 nm |
-| Channel type | n-MOSFET (NMOS) |
-| Substrate | p-type Si, $N_A = 1\times10^{17}$ cm⁻³ |
-| Source/Drain doping | $N_{SD} = 5\times10^{18}$ cm⁻³ (n-type) |
-| Gate oxide thickness | $t_{\rm ox} = 3.5$ nm |
-| Junction depth | $X_j = 70$ nm |
-| Channel length | $L = 180$ nm |
-| Channel width | $W = 1\,\mu$m (2D → per unit width) |
-| Supply voltage | $V_{DD} = 1.2$ V |
-
----
-
-## Physical models (SDevice)
-
-| Model | Setting |
-|---|---|
-| Mobility | `DopingDep + HighFieldSaturation + Enormal` |
-| Effective intrinsic density | `OldSlotboom` (bandgap narrowing) |
-| Recombination | `SRH` with $F_\tau = 0.8$ scaling |
-| Transport equation | Drift-diffusion |
-| Newton solver | Fully coupled, 30 iterations, tol = $10^{-5}$ |
-
----
-
-## Results
-
-### 1. Device geometry and mesh
-
-![Full mesh](figures/fig01a_malla_completa.png)
-
-*Complete MOSFET mesh (SDE adaptive refinement). Regions: Si substrate (bulk), SiO₂ gate oxide, polysilicon gate, source and drain n⁺ implants.*
-
-![Channel mesh detail](figures/fig01b_malla_canal.png)
-
-*Mesh refinement at the Si–SiO₂ interface (channel region). Fine mesh ($\sim$1 nm) resolves the inversion layer and captures vertical electric field accurately.*
-
----
-
-### 2. Doping profiles
-
-![Doping profiles](figures/fig02a_dopado_vertical.png)
-
-*Vertical doping profiles through the source region (top) and along the surface (bottom), showing the abrupt source/drain junctions and the p-type channel background.*
-
----
-
-### 3. Transfer curve ID–VG
-
-![ID-VG linear](figures/fig03_idvg_VD50mV.png)
-
-*Linear transfer curve at $V_D = 50$ mV. Threshold voltage extracted by the maximum-$g_m$ method: $V_T = $ extracted value. The linear region confirms the expected MOSFET behaviour.*
-
-![ID-VG log ION IOFF](figures/fig04_idvg_log_ION_IOFF.png)
-
-*Log-scale ID–VG at $V_D = 50$ mV. Key figures of merit annotated: $I_{\rm ON}$, $I_{\rm OFF}$, subthreshold swing $SS = d V_G / d\log I_D$.*
-
----
-
-### 4. Output curves ID–VD
-
-![ID-VD family](figures/fig05_idvd_familia.png)
-
-*Family of ID–VD output curves for $V_G = 0.3, 0.6, 0.9, 1.2$ V. Linear (triode) and saturation regions clearly visible; pinch-off sets in near $V_{DS} \approx V_{GS} - V_T$.*
-
----
-
-### 5. Electric field and carrier distribution
-
-![Electric field at drain](figures/fig11_campo_drenador.png)
-
-*Lateral electric field $E_x$ near the drain junction at $V_D = V_{DD}$. The peak field determines hot-carrier injection risk and sets the DIBL.*
-
-![Electron density](figures/fig12_distribucion_electrones.png)
-
-*Electron density vs depth at three bias conditions: subthreshold ($V_G < V_T$), at threshold, and in strong inversion ($V_G = V_{DD}$). The inversion channel forms within $\sim$5 nm of the interface.*
-
----
-
-### 6. Work-function optimisation
-
-Four gate metal work functions were simulated ($\Phi_M = 4.08, 4.30, 4.50, 4.70$ eV) at fixed device geometry to find the $I_{\rm ON}/I_{\rm OFF}$ optimum.
-
-![WF comparison ID-VG](figures/fig13_versiones_idvg.png)
-
-*Overlay of log-scale ID–VG curves for the four work-function variants. Increasing $\Phi_M$ shifts $V_T$ upward, reducing $I_{\rm OFF}$ but also $I_{\rm ON}$.*
-
-![ION IOFF optimisation](figures/fig14_optimizacion_ION_IOFF.png)
-
-*$I_{\rm ON}/I_{\rm OFF}$ ratio and $V_T$ vs gate work function $\Phi_M$. The optimal trade-off is at $\Phi_M = 4.50$ eV ($I_{\rm ON}/I_{\rm OFF} \approx 4.7\times10^7$, $I_{\rm ON} \approx 277\,\mu$A/$\mu$m).*
-
----
-
-## Reproducing the simulations
-
-### Requirements
-- Synopsys Sentaurus TCAD (SDE, SDevice, Inspect) — tested on vX-2025.09
-- Sentaurus Workbench (SWB) for GUI workflow, or command-line execution
-
-### Running with Sentaurus
+## Installation
 
 ```bash
-cd sentaurus/
-bash REPRODUCIR.sh   # runs SDE → SDevice (all sweeps) → Inspect sequentially
+pip install opentcad
 ```
 
-### Post-processing (Python)
+## Quick start
 
-```bash
-pip install numpy matplotlib scipy
-python scripts/make_iv_figures.py
-python scripts/make_mesh_figures.py
-python scripts/make_profile_figures.py
-python scripts/make_versions.py
+A transistor of 180 nm, with 3.5 nm of oxide and a metal of 4.3 eV:
+
+```python
+import numpy as np
+import opentcad as tcad
+
+transistor = tcad.mosfet(length=180, oxide=3.5, work_function=4.3)
+curve = tcad.sweep(transistor, gate=np.linspace(-0.2, 1.2, 29), drain=0.05)
+
+gate, current = curve.voltage["gate"], curve.current["drain"]  # in V, and in A for each um of width
+current[-1]  # 7.53e-05
+tcad.threshold(gate, current)  # 0.295, the voltage at which it turns on
+tcad.swing(gate, current)  # 0.071, the voltage that divides the current by 10
 ```
 
-Figures are written to `figures/`.
+`solve` gives what is inside:
 
----
+```python
+state = tcad.solve(transistor, gate=1.2, drain=1.2)
+state.electrons  # a map in 1/cm3, on the lines transistor.x and transistor.y
+state.potential  # another one in V
+sideways, down = state.field  # in V/cm
+```
+
+These are the field that goes to the drain at a depth of 5 nm, the electrons below the gate, and what the metal of the gate changes. From 4.1 to 4.7 eV the current of the transistor that is off falls by a factor of 10⁸, and the one that is on only by 2.4:
+
+<img width="860" alt="The field near the drain grows until 0.32 MV/cm. The electrons below the gate go from 3e13 to 1e20 in each cubic centimetre. The current that is on goes from 430 to 176 uA/um with the metal" src="docs/images/transistor.png">
+
+## Your own device
+
+A `Device` has the lines of its grid, boxes of silicon or of an insulator, doping and contacts. All the lengths are in nm. This is a diode:
+
+```python
+diode = tcad.Device(
+    x=[0, 100],
+    y=tcad.lines([0, 500, 1000], fine={500: 1}),  # lines each 1 nm at the junction
+    boxes=[tcad.Box((0, 100), (0, 1000))],
+    doping=[tcad.Doping(-1e17, y=(0, 500)), tcad.Doping(1e17, y=(500, 1000))],
+    contacts={"p": tcad.Contact((0, 100), 0), "n": tcad.Contact((0, 100), 1000)},
+)
+tcad.sweep(diode, p=[0.4, 0.5, 0.6]).current["p"]  # 5.1e-13, 2.2e-11 and 9.7e-10
+```
+
+Why do the smallest transistors have a gate at both sides? In a short transistor the drain also moves the electrons, and one gate cannot stop them. The example [`two_gates.py`](examples/two_gates.py) draws a layer of 8 nm of silicon between two gates. It works at 30 nm, where the usual transistor never turns off:
+
+<img width="860" alt="A transistor of 30 nm with one gate always conducts, and with two gates its current falls by a factor of ten each 69 mV. The voltage to divide the current by 10 against the length: with one gate it grows below 80 nm, and with two gates below 40 nm" src="docs/images/two_gates.png">
+
+## Your own silicon
+
+```python
+cold = tcad.Silicon(temperature=250)
+simple = tcad.Silicon(narrowing=False, mobility=tcad.Mobility(surface=False, constant=(1000, 400)))
+tcad.solve(tcad.mosfet(work_function=4.3, silicon=cold), drain=1.0).current["drain"]  # 8.9e-11
+```
+
+At 27 °C the same transistor loses 17 times more. The models are:
+
+| Model | What it is | Reference |
+|---|---|---|
+| `Mobility(impurities=True)` | the impurities stop the carriers | [1] |
+| `Mobility(surface=True)` | the oxide stops them too: vibrations and roughness | [2] |
+| `Mobility(saturation=True)` | the carriers have a maximum velocity | [3] |
+| `Silicon(narrowing=True)` | the doping makes the gap smaller | [4] |
+| `Silicon(lifetimes=...)` | electrons and holes disappear in the defects | [5] |
+
+`mobility` can also be any function with the same arguments.
+
+## Accuracy
+
+| | Difference | Compared with |
+|---|---|---|
+| Current of a diode, from 0.2 to 0.5 V | 0.07 % | exact [6] |
+| Field below a gate, from -1.5 to 2.5 V | 0.1 % | exact |
+| Swing of a thin transistor with two gates, from 250 to 400 K | 0.5 % | exact |
+| Current of a long transistor, from 0.3 to 2 V | 0.2 to 0.9 % | exact [7] |
+| Current of transistors of 180 and 60 nm, from 0 to 1.2 V | 0.0001 % | DEVSIM, another simulator [8] |
+| Mobility below the gate, fields up to 0.7 MV/cm | -6 to 2 % | measurements [9] |
+| The same, 0.9 and 1.1 MV/cm | 11 and 25 % | measurements [9] |
+
+The first three rows are in the [tests](tests/test_exact.py). The others are [`pao_sah.py`](benchmarks/pao_sah.py), [`devsim_mosfet.py`](benchmarks/devsim_mosfet.py) and [`mobility.py`](benchmarks/mobility.py). The comparison with DEVSIM has the same grid and a constant mobility in both programs, so it is about the equations and not about the models of silicon.
+
+## Limits
+
+- There is no time and no small signal: only the final state for some voltages.
+- The electrons are classical. In a real transistor they stay about 1 nm away from the oxide, and it turns on some tens of mV later.
+- Nothing crosses the oxide, and a strong field does not make new electrons, so there is no breakdown.
+- With a strong field below the gate the mobility is too high, as the table says.
+- The statistics are the ones of Boltzmann. They are not good above about 10¹⁹ carriers in each cm³.
+- The devices are made of rectangles, and all the semiconductor is silicon.
+- Currents below about 10⁻¹⁹ A/µm are only rounding errors.
+- A piece of silicon without a contact of its type can keep many carriers, and then the solver may not converge.
+
+[DEVSIM](https://devsim.org/) has any shape, three dimensions and your own equations, and [Charon](https://charon.sandia.gov/) is for large parallel computers.
+
+## Examples
+
+The [notebook](examples/opentcad.ipynb) has a short tour, and it also works [in the browser](https://colab.research.google.com/github/Alisama20/opentcad/blob/main/examples/opentcad.ipynb). [`transistor.py`](examples/transistor.py) and [`two_gates.py`](examples/two_gates.py) make the pictures of this page. They need Matplotlib: `pip install "opentcad[examples]"`.
+
+[The method](docs/method.md) explains the equations and how the program solves them.
+
+## The original report
+
+This project began with the design of the transistor of 180 nm of this page with a commercial program. The report explains the physics, the choice of the metal, and how to get each number from the curves: [English](report-en.pdf), [Spanish](report-es.pdf). Its sources are in [`latex`](latex).
+
+## Contributing
+
+Bugs, questions and new models are welcome in the [issues](https://github.com/Alisama20/opentcad/issues). A new model needs its paper and a known result to compare with. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## References
+
+1. G. Masetti, M. Severi and S. Solmi, *IEEE Transactions on Electron Devices* **30**, 764 (1983).
+2. C. Lombardi, S. Manzini, A. Saporito and M. Vanzi, *IEEE Transactions on Computer-Aided Design* **7**, 1164 (1988).
+3. C. Canali, G. Majni, R. Minder and G. Ottaviani, *IEEE Transactions on Electron Devices* **22**, 1045 (1975).
+4. J. W. Slotboom and H. C. de Graaff, *Solid-State Electronics* **19**, 857 (1976).
+5. W. Shockley and W. T. Read, *Physical Review* **87**, 835 (1952); R. N. Hall, *Physical Review* **87**, 387 (1952).
+6. W. Shockley, *Bell System Technical Journal* **28**, 435 (1949).
+7. H. C. Pao and C. T. Sah, *Solid-State Electronics* **9**, 927 (1966).
+8. J. E. Sanchez, *Journal of Open Source Software* **7**, 3898 (2022).
+9. K. Chen, H. C. Wann, P. K. Ko and C. Hu, *IEEE Electron Device Letters* **17**, 202 (1996). The curve is equation 6.3.7 of C. Hu, [*Modern Semiconductor Devices for Integrated Circuits*](https://www.chu.berkeley.edu/modern-semiconductor-devices-for-integrated-circuits-chenming-calvin-hu-2010/), Pearson (2010).
 
 ## Author
 
 **A. S. Amari Rabah**
 
-Developed as part of the coursework for *Characterization, Simulation and Modeling of Electronic Nanodevices* — Master's Degree in Physics: Radiation, Nanotechnology, Particles and Astrophysics, University of Granada, Spain.
+Project began as part of the coursework for *Characterization, Simulation and Modeling of Electronic Nanodevices* — Master's Degree in Physics: Radiation, Nanotechnology, Particles and Astrophysics, University of Granada, Spain.
+
+## License
+
+[MIT](LICENSE)
