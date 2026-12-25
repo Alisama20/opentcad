@@ -4,11 +4,15 @@
 
 The unknowns are the potential $\psi$, the electrons $n$ and the holes $p$. In a steady state they follow
 
-$$\nabla\cdot(\varepsilon\nabla\psi) = -q\,(p - n + N), \qquad \nabla\cdot\mathbf J_n = qR, \qquad \nabla\cdot\mathbf J_p = -qR,$$
+```math
+\nabla\cdot(\varepsilon\nabla\psi) = -q\,(p - n + N), \qquad \nabla\cdot\mathbf J_n = qR, \qquad \nabla\cdot\mathbf J_p = -qR,
+```
 
 where $N$ is the doping, positive for donors, and $R$ the pairs that disappear in each cm³ and second. The carriers move because of the field and because they spread:
 
-$$\mathbf J_n = -q\mu_n n\nabla\phi_n, \qquad n = n_i\,e^{(\psi-\phi_n)/V_T}, \qquad V_T = \frac{kT}{q},$$
+```math
+\mathbf J_n = -q\mu_n n\nabla\phi_n, \qquad n = n_i\,e^{(\psi-\phi_n)/V_T}, \qquad V_T = \frac{kT}{q},
+```
 
 and the same for the holes with the opposite signs. The zero of $\psi$ is silicon without doping and without voltage.
 
@@ -20,7 +24,9 @@ The materials, the doping and the mobility belong to the cells between the lines
 
 Between two nodes at a distance $h$, the current for each unit of area is the exact solution for a constant field (Scharfetter and Gummel, 1969):
 
-$$J_n = \frac{q\mu_n V_T}{h}\left[n_2\,B\left(u\right) - n_1\,B\left(-u\right)\right], \qquad u = \frac{\psi_2-\psi_1}{V_T} + \ln\frac{n_{i2}}{n_{i1}}, \qquad B(u) = \frac{u}{e^u-1}.$$
+```math
+J_n = \frac{q\mu_n V_T}{h}\left[n_2\,B\left(u\right) - n_1\,B\left(-u\right)\right], \qquad u = \frac{\psi_2-\psi_1}{V_T} + \ln\frac{n_{i2}}{n_{i1}}, \qquad B(u) = \frac{u}{e^u-1}.
+```
 
 It does not oscillate when the potential changes much more than $V_T$ in one cell.
 
@@ -34,13 +40,15 @@ The current of a contact is the sum of what arrives to its nodes.
 
 ## Silicon
 
-**Gap.** $E_g = 1.17 - 4.73\times10^{-4}\,T^2/(T+636)$ eV, and densities of states of $2.86\times10^{19}$ and $3.10\times10^{19}$ cm⁻³ at 300 K [Green, 1990]. This gives $n_i = 1.08\times10^{10}$ cm⁻³. The doping makes it narrower by
+**Gap.** $`E_g = 1.17 - 4.73\times10^{-4}\,T^2/(T+636)`$ eV, and densities of states of $2.86\times10^{19}$ and $3.10\times10^{19}$ cm⁻³ at 300 K [Green, 1990]. This gives $n_i = 1.08\times10^{10}$ cm⁻³. The doping makes it narrower by
 
 $$\Delta E_g = 9\ \text{meV}\left(L + \sqrt{L^2 + 0.5}\right), \qquad L = \ln\frac{N}{10^{17}\ \text{cm}^{-3}}.$$
 
 **Mobility.** The first part is the one of the crystal with impurities [Masetti, 1983]. At the surface, the vibrations and the roughness add their effects [Lombardi, 1988]:
 
-$$\frac1\mu = \frac{1}{\mu_{\text{impurities}}} + e^{-d/10\,\text{nm}}\left(\frac{1}{\mu_{\text{vibrations}}(E_\perp)} + \frac{1}{\mu_{\text{roughness}}(E_\perp)}\right),$$
+```math
+\frac1\mu = \frac{1}{\mu_{\text{impurities}}} + e^{-d/10\,\text{nm}}\left(\frac{1}{\mu_{\text{vibrations}}(E_\perp)} + \frac{1}{\mu_{\text{roughness}}(E_\perp)}\right),
+```
 
 where $d$ is the distance to the oxide and $E_\perp$ the vertical field. The exponential turns off the effect far from the oxide. Then the velocity has a limit [Canali, 1975]:
 
@@ -70,7 +78,9 @@ $$\nabla\cdot\mathbf J_n = q\left(R + \frac{\partial n}{\partial t}\right), \qqu
 
 The derivative uses the last two points (Gear, 1971). With $h$ the step and $r$ its ratio to the one before,
 
-$$\frac{\partial n}{\partial t} \approx \frac1h\left[\frac{1+2r}{1+r}\,n_{k+1} - (1+r)\,n_k + \frac{r^2}{1+r}\,n_{k-1}\right].$$
+```math
+\frac{\partial n}{\partial t} \approx \frac1h\left[\frac{1+2r}{1+r}\,n_{k+1} - (1+r)\,n_k + \frac{r^2}{1+r}\,n_{k-1}\right].
+```
 
 After a corner of a voltage it begins again with the formula of Euler, which needs only one point.
 
@@ -96,9 +106,11 @@ The noise is then a sum over the places where something happens, because they ar
 - **Pairs in the defects.** Each one that appears or disappears is an event, and it changes both $\lambda_n$ and $\lambda_p$.
 - **Traps of the insulator** [McWhorter, 1957]. The electrons go in and out of them by tunneling, and each depth has its own time. For an area $A$ of the surface the number of full traps has a noise
 
-$$S_N = \frac{A\,N_T\,kT}{\gamma f},$$
+  ```math
+  S_N = \frac{A\,N_T\,kT}{\gamma f},
+  ```
 
-  with $N_T$ the traps in each cm³ and eV and $\gamma$ the `decay` of the wave of an electron. A full trap is one electron more in the equation of the potential at the surface. With `scattering`, it also slows the carriers at less than 10 nm down: $\delta\ln\mu = -\alpha\mu\,\delta Q$ [Ghibaudo et al., 1991].
+  with $N_T$ the traps in each cm³ and eV and $\gamma$ the `decay` of the wave of an electron. A full trap is one electron more in the equation of the potential at the surface. With `scattering`, it also slows the carriers at less than 10 nm down: $`\delta\ln\mu = -\alpha\mu\,\delta Q`$ [Ghibaudo et al., 1991].
 - **Mobility** [Hooge, 1969]. In each cell with $N$ carriers $S_{\ln\mu} = \alpha_H/(fN)$.
 
 The step of one electron, `Noise.step`, is the part of $\lambda$ of the potential. It has no approximation other than a small change.
@@ -109,7 +121,9 @@ The noise is the one of a slow signal. Near the cut-off frequency of the device 
 
 The voltage of a node is one more unknown, and its equation says that the currents that leave it add to zero. In each iteration, the unknowns inside of a device are
 
-$$\delta u = \delta u_0 + \sum_c \frac{\partial u}{\partial V_c}\,\delta V_c,$$
+```math
+\delta u = \delta u_0 + \sum_c \frac{\partial u}{\partial V_c}\,\delta V_c,
+```
 
 where $c$ are its contacts. The factors of the matrix are the same for all these terms. Each device then gives to the circuit its current and a small matrix of conductances, as a resistor does. The circuit finds $\delta V$, and the devices their $\delta u$. It is the method of Newton for everything together, and not a loop between the devices and the circuit. The devices are solved at the same time in different threads.
 
